@@ -1,0 +1,7 @@
+{
+  "totalAntes": 3,
+  "blindsPerAnte": 3,
+  "anteTargetMultiplier": 1.5,
+  "rewardBonusPerAnte": 1,
+  "bossOrder": ["glass", "flush", "steel", "ace", "gold", "speed"]
+}

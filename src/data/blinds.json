@@ -1,0 +1,99 @@
+{
+  "blindTemplates": {
+    "small": {
+      "id": "small",
+      "name": "Küçük Blind",
+      "baseTargetScore": 300,
+      "baseRewardMoney": 3,
+      "handsLimit": 4,
+      "discardsLimit": 3
+    },
+    "big": {
+      "id": "big",
+      "name": "Büyük Blind",
+      "baseTargetScore": 500,
+      "baseRewardMoney": 4,
+      "handsLimit": 4,
+      "discardsLimit": 3
+    }
+  },
+  "bossTemplates": {
+    "glass": {
+      "id": "boss_glass",
+      "name": "Cam Boss",
+      "baseTargetScore": 700,
+      "baseRewardMoney": 5,
+      "handsLimit": 4,
+      "discardsLimit": 2,
+      "bossEffect": {
+        "type": "glass",
+        "weakenedHand": "pair",
+        "multMultiplier": 0.5,
+        "description": "Çift oynanınca çarpan yarıya iner"
+      }
+    },
+    "steel": {
+      "id": "boss_steel",
+      "name": "Çelik Boss",
+      "baseTargetScore": 950,
+      "baseRewardMoney": 6,
+      "handsLimit": 4,
+      "discardsLimit": 2,
+      "bossEffect": {
+        "type": "steel",
+        "maxSelection": 3,
+        "description": "En fazla 3 kart seçebilirsin"
+      }
+    },
+    "gold": {
+      "id": "boss_gold",
+      "name": "Altın Boss",
+      "baseTargetScore": 1200,
+      "baseRewardMoney": 8,
+      "handsLimit": 4,
+      "discardsLimit": 2,
+      "bossEffect": {
+        "type": "gold",
+        "description": "Maça (♠) ve Sine (♣) kartları chip katkısı vermez"
+      }
+    },
+    "flush": {
+      "id": "boss_flush",
+      "name": "Floş Boss",
+      "baseTargetScore": 800,
+      "baseRewardMoney": 6,
+      "handsLimit": 4,
+      "discardsLimit": 2,
+      "bossEffect": {
+        "type": "flush",
+        "weakenedHands": ["flush", "straight_flush"],
+        "multMultiplier": 0.5,
+        "description": "Floş oynanınca çarpan yarıya iner"
+      }
+    },
+    "ace": {
+      "id": "boss_ace",
+      "name": "As Boss",
+      "baseTargetScore": 900,
+      "baseRewardMoney": 6,
+      "handsLimit": 4,
+      "discardsLimit": 2,
+      "bossEffect": {
+        "type": "ace",
+        "description": "As içeren eller oynanamaz"
+      }
+    },
+    "speed": {
+      "id": "boss_speed",
+      "name": "Hız Boss",
+      "baseTargetScore": 850,
+      "baseRewardMoney": 7,
+      "handsLimit": 3,
+      "discardsLimit": 0,
+      "bossEffect": {
+        "type": "speed",
+        "description": "Yalnızca 3 el — atış hakkı yok"
+      }
+    }
+  }
+}

@@ -1,0 +1,177 @@
+[
+  {
+    "id": "joker",
+    "name": "Joker",
+    "description": "Her zaman +4 çarpan",
+    "price": 4,
+    "effect": { "type": "flat_mult", "value": 4 }
+  },
+  {
+    "id": "madenci",
+    "name": "Madenci",
+    "description": "Her zaman +30 chip",
+    "price": 3,
+    "effect": { "type": "flat_chips", "value": 30 }
+  },
+  {
+    "id": "cift_ustasi",
+    "name": "Çift Ustası",
+    "description": "Çift oynanınca +8 çarpan",
+    "price": 5,
+    "effect": { "type": "hand_type_mult", "handType": "pair", "value": 8 }
+  },
+  {
+    "id": "kupa_sevgisi",
+    "name": "Kupa Sevgisi",
+    "description": "Her Kupa kartı +3 chip",
+    "price": 4,
+    "effect": { "type": "suit_chips", "suit": "hearts", "value": 3 }
+  },
+  {
+    "id": "ilk_el",
+    "name": "İlk El",
+    "description": "Blind'ın ilk elinde +10 çarpan",
+    "price": 5,
+    "effect": { "type": "first_hand_mult", "value": 10 }
+  },
+  {
+    "id": "sansli_yedi",
+    "name": "Şanslı Yedi",
+    "description": "Seçili kartlarda 7 varsa +20 chip",
+    "price": 3,
+    "effect": { "type": "rank_chips", "rank": 7, "value": 20 }
+  },
+  {
+    "id": "flos_avcisi",
+    "name": "Floş Avcısı",
+    "description": "Floş oynanınca +6 çarpan",
+    "price": 5,
+    "effect": { "type": "hand_type_mult", "handType": "flush", "value": 6 }
+  },
+  {
+    "id": "kirmizi_kart",
+    "name": "Kırmızı Kart",
+    "description": "Her kırmızı kart +2 chip",
+    "price": 2,
+    "effect": { "type": "red_chips", "value": 2 }
+  },
+  {
+    "id": "uclu_gururu",
+    "name": "Üçlü Gururu",
+    "description": "Üçlü oynanınca +15 çarpan",
+    "price": 6,
+    "effect": { "type": "hand_type_mult", "handType": "three_of_a_kind", "value": 15 }
+  },
+  {
+    "id": "as_gucu",
+    "name": "As Gücü",
+    "description": "Seçili kartlarda As varsa +25 chip",
+    "price": 4,
+    "effect": { "type": "rank_chips", "rank": 14, "value": 25 }
+  },
+  {
+    "id": "bos_ceb",
+    "name": "Boş Cep",
+    "description": "Yüksek Kart oynanınca +12 çarpan",
+    "price": 3,
+    "effect": { "type": "hand_type_mult", "handType": "high_card", "value": 12 }
+  },
+  {
+    "id": "kent_ustasi",
+    "name": "Kent Ustası",
+    "description": "Kent oynanınca +20 chip",
+    "price": 4,
+    "effect": { "type": "hand_type_chips", "handType": "straight", "value": 20 }
+  },
+  {
+    "id": "carpan_avcisi",
+    "name": "Çarpan Avcısı",
+    "description": "Floş oynanınca x1.5 çarpan",
+    "price": 6,
+    "effect": { "type": "xmult_hand_type", "handType": "flush", "value": 1.5 }
+  },
+  {
+    "id": "vampir",
+    "name": "Vampir",
+    "description": "Sahip olunan her joker için x1.25 çarpan",
+    "price": 7,
+    "effect": { "type": "xmult_per_joker", "value": 1.25 }
+  },
+  {
+    "id": "carpan_krali",
+    "name": "Çarpan Kralı",
+    "description": "Kent oynanınca x2 çarpan",
+    "price": 8,
+    "effect": { "type": "xmult_hand_type", "handType": "straight", "value": 2 }
+  },
+  {
+    "id": "cift_carpan",
+    "name": "Çift Çarpan",
+    "description": "Çift oynanınca x1.5 çarpan",
+    "price": 5,
+    "effect": { "type": "xmult_hand_type", "handType": "pair", "value": 1.5 }
+  },
+  {
+    "id": "son_vurus",
+    "name": "Son Vuruş",
+    "description": "Blind'ın son elinde x2 çarpan",
+    "price": 7,
+    "effect": { "type": "xmult_last_hand", "value": 2 }
+  },
+  {
+    "id": "komsu",
+    "name": "Komşu",
+    "description": "Soldaki jokerin chip/çarpan etkisinin %50'sini kopyalar",
+    "price": 5,
+    "effect": { "type": "neighbor_copy", "ratio": 0.5 }
+  },
+  {
+    "id": "ekstra_el",
+    "name": "Ekstra El",
+    "description": "Her blind'da +1 el hakkı",
+    "price": 8,
+    "effect": { "type": "blind_bonus_hands", "value": 1 }
+  },
+  {
+    "id": "ekstra_atis",
+    "name": "Ekstra Atış",
+    "description": "Her blind'da +1 atış hakkı",
+    "price": 6,
+    "effect": { "type": "blind_bonus_discards", "value": 1 }
+  },
+  {
+    "id": "karo_sevgisi",
+    "name": "Karo Sevgisi",
+    "description": "Her Karo kartı +3 chip",
+    "price": 3,
+    "effect": { "type": "suit_chips", "suit": "diamonds", "value": 3 }
+  },
+  {
+    "id": "maca_gucu",
+    "name": "Maça Gücü",
+    "description": "Her Maça kartı +3 chip",
+    "price": 4,
+    "effect": { "type": "suit_chips", "suit": "spades", "value": 3 }
+  },
+  {
+    "id": "siyah_kart",
+    "name": "Siyah Kart",
+    "description": "Her siyah kart (sine/maça) +3 chip",
+    "price": 4,
+    "effect": { "type": "black_chips", "value": 3 }
+  },
+  {
+    "id": "son_sans",
+    "name": "Son Şans",
+    "description": "Blind'ın son elinde +40 chip",
+    "price": 5,
+    "effect": { "type": "last_hand_chips", "value": 40 }
+  },
+  {
+    "id": "tam_ev_carpani",
+    "name": "Tam Ev Çarpanı",
+    "description": "Full House oynanınca x1.75 çarpan",
+    "price": 6,
+    "effect": { "type": "xmult_hand_type", "handType": "full_house", "value": 1.75 }
+  }
+]

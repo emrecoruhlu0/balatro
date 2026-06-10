@@ -1,0 +1,44 @@
+[
+  {
+    "id": "tarot_death",
+    "name": "Ölüm",
+    "description": "Elindeki bir kartı desteden kalıcı olarak sil",
+    "price": 3,
+    "effect": { "type": "remove_card" }
+  },
+  {
+    "id": "tarot_star",
+    "name": "Yıldız",
+    "description": "Bir kartın rengini (suit) değiştir",
+    "price": 3,
+    "effect": { "type": "change_suit" }
+  },
+  {
+    "id": "tarot_sun",
+    "name": "Güneş",
+    "description": "Bu blind için +1 el hakkı",
+    "price": 4,
+    "effect": { "type": "extra_hand" }
+  },
+  {
+    "id": "tarot_moon",
+    "name": "Ay",
+    "description": "Bu blind için +1 atış hakkı",
+    "price": 3,
+    "effect": { "type": "extra_discard" }
+  },
+  {
+    "id": "planet_mars",
+    "name": "Mars",
+    "description": "Bir el tipinin seviyesini +1 artır",
+    "price": 4,
+    "effect": { "type": "level_up_hand" }
+  },
+  {
+    "id": "tarot_tower",
+    "name": "Kule",
+    "description": "İki kartın değerini +1 yükselt (As'a kadar)",
+    "price": 5,
+    "effect": { "type": "upgrade_two_cards" }
+  }
+]

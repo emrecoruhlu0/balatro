@@ -1,0 +1,11 @@
+{
+  "high_card": { "name": "Yüksek Kart", "chips": 5, "mult": 1, "levelChipsBonus": 10, "levelMultBonus": 1 },
+  "pair": { "name": "Çift", "chips": 10, "mult": 2, "levelChipsBonus": 15, "levelMultBonus": 1 },
+  "two_pair": { "name": "İki Çift", "chips": 20, "mult": 2, "levelChipsBonus": 20, "levelMultBonus": 1 },
+  "three_of_a_kind": { "name": "Üçlü", "chips": 30, "mult": 3, "levelChipsBonus": 20, "levelMultBonus": 2 },
+  "straight": { "name": "Kent", "chips": 30, "mult": 4, "levelChipsBonus": 30, "levelMultBonus": 2 },
+  "flush": { "name": "Floş", "chips": 35, "mult": 4, "levelChipsBonus": 15, "levelMultBonus": 2 },
+  "full_house": { "name": "Full House", "chips": 40, "mult": 4, "levelChipsBonus": 25, "levelMultBonus": 2 },
+  "four_of_a_kind": { "name": "Dörtlü", "chips": 60, "mult": 7, "levelChipsBonus": 30, "levelMultBonus": 3 },
+  "straight_flush": { "name": "Straight Flush", "chips": 100, "mult": 8, "levelChipsBonus": 40, "levelMultBonus": 4 }
+}

@@ -1,0 +1,75 @@
+[
+  {
+    "id": "first_win",
+    "name": "İlk Zafer",
+    "description": "Tüm anteleri tamamlayarak koşuyu kazan.",
+    "category": "run"
+  },
+  {
+    "id": "beat_glass_boss",
+    "name": "Cam Kırıcı",
+    "description": "Cam Boss blind'ini yen.",
+    "category": "boss"
+  },
+  {
+    "id": "beat_flush_boss",
+    "name": "Floş Avcısı",
+    "description": "Floş Boss blind'ini yen.",
+    "category": "boss"
+  },
+  {
+    "id": "five_jokers",
+    "name": "Joker Koleksiyoncusu",
+    "description": "Tek koşuda 5 joker topla.",
+    "category": "run"
+  },
+  {
+    "id": "zero_spending",
+    "name": "Cimri",
+    "description": "Mağazada hiç para harcamadan koşuyu bitir.",
+    "category": "run",
+    "hidden": true
+  },
+  {
+    "id": "flush_thousand",
+    "name": "Floş Patlaması",
+    "description": "Floş eliyle tek seferde 1000+ skor yap.",
+    "category": "hand"
+  },
+  {
+    "id": "high_mult",
+    "name": "Çarpan Kralı",
+    "description": "Tek elde toplam çarpanı 8 veya üzerine çıkar.",
+    "category": "hand"
+  },
+  {
+    "id": "big_hand",
+    "name": "Skor Canavarı",
+    "description": "Tek elde 800+ skor yap.",
+    "category": "hand"
+  },
+  {
+    "id": "hard_win",
+    "name": "Zor Mod Şampiyonu",
+    "description": "Zor modda koşuyu kazan.",
+    "category": "run"
+  },
+  {
+    "id": "ten_blinds",
+    "name": "Blind Avcısı",
+    "description": "Toplam 10 blind yen (tüm koşular).",
+    "category": "lifetime"
+  },
+  {
+    "id": "three_bosses",
+    "name": "Boss Avcısı",
+    "description": "Toplam 3 boss yen (tüm koşular).",
+    "category": "lifetime"
+  },
+  {
+    "id": "ten_runs",
+    "name": "Deneyimli Oyuncu",
+    "description": "10 koşu tamamla (kazan veya kaybet).",
+    "category": "lifetime"
+  }
+]
