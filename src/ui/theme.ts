@@ -1,0 +1,20 @@
+/** Balatro-inspired palette shared across scenes. */
+export const THEME = {
+  bg: 0x0d1b2a,
+  felt: 0x1b4332,
+  feltDark: 0x081c15,
+  panel: 0x1a1428,
+  panelBorder: 0x2d6a4f,
+  accent: 0xd4a017,
+  accentPink: 0xc9184a,
+  accentGreen: 0x52b788,
+  cardFace: 0xf8f9fa,
+  cardSelect: 0xfff3cd,
+  textPrimary: '#f8f9fa',
+  textMuted: '#9dadc0',
+  textGold: '#d4a017',
+  textGreen: '#52b788',
+  textPink: '#e94560',
+  suitRed: '#c9184a',
+  suitBlack: '#1b263b',
+} as const;
