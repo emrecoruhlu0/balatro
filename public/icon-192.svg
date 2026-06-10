@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" role="img" aria-label="Balatro TR">
+  <rect width="192" height="192" rx="32" fill="#1a1428"/>
+  <rect x="16" y="16" width="160" height="160" rx="24" fill="#2d1b4e" stroke="#d4a017" stroke-width="6"/>
+  <text x="96" y="118" text-anchor="middle" font-family="Georgia, serif" font-size="72" fill="#d4a017">♠</text>
+  <text x="96" y="52" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="#f8f9fa">B</text>
+</svg>
