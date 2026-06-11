@@ -22,7 +22,7 @@ RUN mkdir -p /data && addgroup -S app && adduser -S app -G app && chown app:app 
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.prod.conf /etc/nginx/http.d/default.conf
 COPY docker-entrypoint.sh /docker-entrypoint.sh
-RUN chmod +x /docker-entrypoint.sh
+RUN sed -i 's/\r$//' /docker-entrypoint.sh && chmod +x /docker-entrypoint.sh
 
 ENV DB_PATH=/data/leaderboard.db
 ENV NODE_ENV=production
