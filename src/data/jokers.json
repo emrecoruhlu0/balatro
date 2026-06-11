@@ -173,5 +173,48 @@
     "description": "Full House oynanınca x1.75 çarpan",
     "price": 6,
     "effect": { "type": "xmult_hand_type", "handType": "full_house", "value": 1.75 }
+  },
+  {
+    "id": "lanet_golge",
+    "name": "Gölge Pazarlığı",
+    "description": "Her el +40 chip, −2 çarpan",
+    "price": 2,
+    "cursed": true,
+    "effect": { "type": "flat_chips", "value": 40 },
+    "cursePenalty": { "type": "flat_mult", "value": -2 }
+  },
+  {
+    "id": "lanet_cukur",
+    "name": "Çukur Bahisi",
+    "description": "%50 +70 chip / %50 −35 chip",
+    "price": 1,
+    "cursed": true,
+    "effect": { "type": "cursed_coin_chips", "win": 70, "lose": 35 }
+  },
+  {
+    "id": "lanet_yavas",
+    "name": "Yorgun Hız",
+    "description": "Blind +1 el, −1 atış",
+    "price": 2,
+    "cursed": true,
+    "effect": { "type": "blind_bonus_hands", "value": 1 },
+    "cursePenalty": { "type": "blind_bonus_discards", "value": -1 }
+  },
+  {
+    "id": "lanet_kirli",
+    "name": "Kirli Altın",
+    "description": "İlk el +12 çarpan, sonrası −3",
+    "price": 1,
+    "cursed": true,
+    "effect": { "type": "first_hand_mult", "value": 12 },
+    "cursePenalty": { "type": "non_first_hand_mult", "value": -3 }
+  },
+  {
+    "id": "lanet_kumar",
+    "name": "Kumar Joker",
+    "description": "%50 ×2 çarpan / %50 −4 çarpan",
+    "price": 1,
+    "cursed": true,
+    "effect": { "type": "cursed_coin_xmult", "win": 2, "loseMult": 4 }
   }
 ]

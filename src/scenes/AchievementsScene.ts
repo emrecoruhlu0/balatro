@@ -4,6 +4,8 @@ import {
   getPersistentStats,
   isAchievementUnlocked,
 } from '../core/achievements';
+import { BGM } from '../ui/bgm';
+import { createSoundToggleButton } from '../ui/SoundToggleButton';
 import { THEME } from '../ui/theme';
 
 export class AchievementsScene extends Phaser.Scene {
@@ -48,6 +50,9 @@ export class AchievementsScene extends Phaser.Scene {
     this.createButton(width / 2, height - 44, 'Ana Menü', THEME.accentPink, () => {
       this.scene.start('MenuScene');
     });
+    createSoundToggleButton(this);
+    BGM.setMenu();
+    BGM.start();
   }
 
   private renderAchievementList(width: number, height: number): void {

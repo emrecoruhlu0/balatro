@@ -5,8 +5,15 @@ import {
   type AnteConfig,
   type BlindDefinition,
 } from './blinds';
+import {
+  getBossAxisBonus,
+  getScoreAxisMultiplier,
+  type DifficultyAxes,
+} from './difficultyAxes';
 import { getTargetScoreMultiplier, type Difficulty } from './difficulty';
+import { getModeTargetMultiplier, type GameMode } from './gameMode';
 import type { RunRng } from './rng';
+import { defaultRunScaling, type RunScalingOptions } from './blinds';
 
 export type { AnteConfig };
 
@@ -22,12 +29,19 @@ export class AnteManager {
     difficulty: Difficulty = 'normal',
     rng?: RunRng,
     bossOrder?: string[],
+    gameMode: GameMode = 'standard',
+    axes?: DifficultyAxes,
   ) {
     this.config = config;
     this.bossOrder = bossOrder ?? (rng ? rng.shuffle(config.bossOrder) : [...config.bossOrder]);
     const runConfig: AnteConfig = { ...config, bossOrder: this.bossOrder };
-    const targetMultiplier = getTargetScoreMultiplier(difficulty);
-    this.blindManager = new BlindManager(generateRunBlinds(runConfig, targetMultiplier));
+    const scaling: RunScalingOptions = {
+      ...defaultRunScaling(getTargetScoreMultiplier(difficulty)),
+      scoreAxisMult: axes ? getScoreAxisMultiplier(axes) : 1,
+      modeMult: getModeTargetMultiplier(gameMode),
+      bossAxisBonus: axes ? getBossAxisBonus(axes) : 0,
+    };
+    this.blindManager = new BlindManager(generateRunBlinds(runConfig, scaling));
   }
 
   getBossOrder(): string[] {

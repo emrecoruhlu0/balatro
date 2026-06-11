@@ -6,3 +6,4 @@ dev-dist/
 .cursor/
 public/bosses/_src/
 public/ambient/_src/
+server/data/

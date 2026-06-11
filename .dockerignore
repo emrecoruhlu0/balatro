@@ -9,3 +9,5 @@ dist
 .cursor
 terminals
 public/bosses/_src
+server/data
+dev-dist

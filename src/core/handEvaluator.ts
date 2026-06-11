@@ -1,4 +1,5 @@
 import type { Card } from './deck';
+import { isStoneCard } from './deck';
 
 export type HandType =
   | 'high_card'
@@ -84,17 +85,26 @@ function detectHandType(cards: Card[]): HandType {
   return 'high_card';
 }
 
+export function getPlayableCards(cards: Card[]): Card[] {
+  return cards.filter((c) => !isStoneCard(c));
+}
+
+export function getStoneCards(cards: Card[]): Card[] {
+  return cards.filter((c) => isStoneCard(c));
+}
+
 export function evaluateHand(cards: Card[]): HandResult {
-  if (cards.length === 0) {
+  const playable = getPlayableCards(cards);
+  if (playable.length === 0) {
     return { type: 'high_card', cards: [] };
   }
 
-  if (cards.length <= 5) {
-    return { type: detectHandType(cards), cards };
+  if (playable.length <= 5) {
+    return { type: detectHandType(playable), cards: playable };
   }
 
   // With more than 5 cards, find the best 5-card combination
-  const combos = getCombinations(cards, 5);
+  const combos = getCombinations(playable, 5);
   let best: HandResult = { type: 'high_card', cards: combos[0] };
 
   for (const combo of combos) {

@@ -2,9 +2,14 @@ export type Suit = 'hearts' | 'diamonds' | 'clubs' | 'spades';
 
 export type Rank = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
 
+export type CardEnhancementKind = 'stone';
+
 export interface CardEnhancement {
   bonusChips?: number;
+  kind?: CardEnhancementKind;
 }
+
+export const STONE_CHIP_VALUE = 50;
 
 export interface Card {
   id: string;
@@ -106,6 +111,25 @@ export class Deck {
     return { ...runCard, enhancement: { ...runCard.enhancement } };
   }
 
+  /** Add an unplayable stone card to the run deck. */
+  addStoneCard(): Card {
+    let id = 'stone-1';
+    let suffix = 2;
+    while (this.runDeck.some((c) => c.id === id)) {
+      id = `stone-${suffix}`;
+      suffix += 1;
+    }
+    const card: Card = {
+      id,
+      suit: 'spades',
+      rank: 2,
+      enhancement: { kind: 'stone' },
+    };
+    this.runDeck.push(card);
+    this.drawPile.push(card);
+    return { ...card, enhancement: { kind: 'stone' } };
+  }
+
   /** Add a card permanently to the run deck (unique id if duplicate suit/rank). */
   addCardToRunDeck(suit: Suit, rank: Rank): Card {
     const baseId = `${rank}-${suit}`;
@@ -177,4 +201,8 @@ export function isRedSuit(suit: Suit): boolean {
 
 export function isBlackSuit(suit: Suit): boolean {
   return suit === 'clubs' || suit === 'spades';
+}
+
+export function isStoneCard(card: Card): boolean {
+  return card.enhancement?.kind === 'stone';
 }

@@ -122,6 +122,33 @@ function scaleValue(base: number, anteIndex: number, multiplier: number): number
   return Math.round(base * multiplier ** anteIndex);
 }
 
+export interface RunScalingOptions {
+  difficultyMult: number;
+  scoreAxisMult: number;
+  modeMult: number;
+  bossAxisBonus: number;
+}
+
+export function defaultRunScaling(difficultyMult = 1): RunScalingOptions {
+  return {
+    difficultyMult,
+    scoreAxisMult: 1,
+    modeMult: 1,
+    bossAxisBonus: 0,
+  };
+}
+
+function resolveTargetMultiplier(
+  scaling: RunScalingOptions,
+  blindType: 'small' | 'big' | 'boss',
+): number {
+  let mult = scaling.difficultyMult * scaling.scoreAxisMult * scaling.modeMult;
+  if (blindType === 'boss') {
+    mult *= 1 + scaling.bossAxisBonus;
+  }
+  return mult;
+}
+
 function buildBlindFromTemplate(
   template: BlindTemplate,
   ante: number,
@@ -129,9 +156,10 @@ function buildBlindFromTemplate(
   config: AnteConfig,
   blindType: 'small' | 'big' | 'boss',
   uniqueId: string,
-  targetScoreMultiplier: number,
+  scaling: RunScalingOptions,
 ): BlindDefinition {
   const rewardBonus = config.rewardBonusPerAnte * anteIndex;
+  const targetScoreMultiplier = resolveTargetMultiplier(scaling, blindType);
   return {
     id: uniqueId,
     name: template.name,
@@ -151,7 +179,7 @@ function buildBlindFromTemplate(
 /** Generate the full run blind list: totalAntes × blindsPerAnte (default 3×3 = 9). */
 export function generateRunBlinds(
   config: AnteConfig,
-  targetScoreMultiplier = 1,
+  scaling: RunScalingOptions = defaultRunScaling(1),
 ): BlindDefinition[] {
   const blinds: BlindDefinition[] = [];
   const { blindTemplates, bossTemplates } = blindsFile;
@@ -172,7 +200,7 @@ export function generateRunBlinds(
         config,
         'small',
         `ante${ante}_small`,
-        targetScoreMultiplier,
+        scaling,
       ),
     );
     blinds.push(
@@ -183,7 +211,7 @@ export function generateRunBlinds(
         config,
         'big',
         `ante${ante}_big`,
-        targetScoreMultiplier,
+        scaling,
       ),
     );
     blinds.push(
@@ -194,7 +222,7 @@ export function generateRunBlinds(
         config,
         'boss',
         `ante${ante}_${bossKey}`,
-        targetScoreMultiplier,
+        scaling,
       ),
     );
   }

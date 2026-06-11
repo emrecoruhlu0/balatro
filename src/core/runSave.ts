@@ -1,4 +1,8 @@
+import type { ContractChoice } from './contracts';
+import type { DifficultyAxes } from './difficultyAxes';
 import type { Difficulty } from './difficulty';
+import type { GameMode } from './gameMode';
+import type { HunterDebuffType } from './hunterDebuffs';
 import type { Card } from './deck';
 import { Deck } from './deck';
 import { DECK_UPGRADE_CATALOG } from './deckUpgrades';
@@ -19,13 +23,13 @@ import { Shop, type ShopOffer } from './shop';
 import type { TagType } from './tags';
 import { getTagDefinition } from './tags';
 
-export const RUN_SAVE_VERSION = 1;
-const STORAGE_KEY = 'balatro_run_save_v1';
+export const RUN_SAVE_VERSION = 2;
+const STORAGE_KEY = 'balatro_run_save_v2';
 
 export type RunScene = 'game' | 'shop';
 
 type SerializedShopOffer =
-  | { kind: 'joker'; jokerId: string; sold: boolean }
+  | { kind: 'joker'; jokerId: string; sold: boolean; isCurse?: boolean }
   | { kind: 'hand_level'; price: number; sold: boolean }
   | { kind: 'consumable'; consumableId: string; sold: boolean }
   | { kind: 'deck_upgrade'; upgradeId: string; sold: boolean };
@@ -35,6 +39,12 @@ export interface RunSaveData {
   scene: RunScene;
   savedAt: number;
   difficulty: Difficulty;
+  gameMode: GameMode;
+  axes: DifficultyAxes;
+  hunterDebuffs: HunterDebuffType[];
+  contractChoice: ContractChoice | null;
+  contractTargetMult: number;
+  contractRewardMult: number;
   seed: string;
   rngState: number;
   bossOrder: string[];
@@ -72,7 +82,12 @@ function serializeShopOffers(offers: ShopOffer[]): SerializedShopOffer[] {
   return offers.map((offer) => {
     switch (offer.kind) {
       case 'joker':
-        return { kind: 'joker', jokerId: offer.joker.id, sold: offer.sold };
+        return {
+          kind: 'joker',
+          jokerId: offer.joker.id,
+          sold: offer.sold,
+          isCurse: offer.isCurse,
+        };
       case 'hand_level':
         return { kind: 'hand_level', price: offer.price, sold: offer.sold };
       case 'consumable':
@@ -89,7 +104,14 @@ function deserializeShopOffers(serialized: SerializedShopOffer[]): ShopOffer[] {
     switch (item.kind) {
       case 'joker': {
         const joker = getJokerById(item.jokerId);
-        if (joker) offers.push({ kind: 'joker', joker, sold: item.sold });
+        if (joker) {
+          offers.push({
+            kind: 'joker',
+            joker,
+            sold: item.sold,
+            isCurse: item.isCurse,
+          });
+        }
         break;
       }
       case 'hand_level':
@@ -124,6 +146,12 @@ function buildSavePayload(
     scene,
     savedAt: Date.now(),
     difficulty: state.difficulty,
+    gameMode: state.gameMode,
+    axes: { ...state.axes },
+    hunterDebuffs: [...state.hunterDebuffs],
+    contractChoice: state.contractChoice,
+    contractTargetMult: state.contractTargetMult,
+    contractRewardMult: state.contractRewardMult,
     seed: state.seed,
     rngState: state.rng.getInternalState(),
     bossOrder: am.getBossOrder(),
@@ -218,11 +246,24 @@ export function loadRunSave(): LoadedRunSave | null {
 
 function restoreGameState(data: RunSaveData): GameState | null {
   const rng = new RunRng(data.seed, data.rngState);
-  const anteManager = new AnteManager(undefined, data.difficulty, undefined, data.bossOrder);
+  const anteManager = new AnteManager(
+    undefined,
+    data.difficulty,
+    undefined,
+    data.bossOrder,
+    data.gameMode ?? 'standard',
+    data.axes,
+  );
   anteManager.restoreProgress(data.blindIndex, data.accumulatedRunScore);
 
   const state = Object.create(GameState.prototype) as GameState;
   state.difficulty = data.difficulty;
+  state.gameMode = data.gameMode ?? 'standard';
+  state.axes = data.axes ?? { score: 1, economy: 1, boss: 1 };
+  state.hunterDebuffs = [...(data.hunterDebuffs ?? [])];
+  state.contractChoice = data.contractChoice ?? null;
+  state.contractTargetMult = data.contractTargetMult ?? 1;
+  state.contractRewardMult = data.contractRewardMult ?? 1;
   state.seed = data.seed;
   state.rng = rng;
   state.deck = Deck.fromSnapshot({ runDeck: data.runDeck, drawPileIds: data.drawPileIds });

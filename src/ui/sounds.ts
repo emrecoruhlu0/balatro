@@ -2,7 +2,7 @@ import { isSoundEnabled } from '../core/settings';
 
 let audioCtx: AudioContext | null = null;
 
-function getCtx(): AudioContext | null {
+export function getAudioContext(): AudioContext | null {
   try {
     if (!audioCtx) {
       audioCtx = new AudioContext();
@@ -24,7 +24,7 @@ function playTone(
   delay = 0,
 ): void {
   if (!isSoundEnabled()) return;
-  const ctx = getCtx();
+  const ctx = getAudioContext();
   if (!ctx) return;
 
   const osc = ctx.createOscillator();

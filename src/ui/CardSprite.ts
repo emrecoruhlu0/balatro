@@ -5,11 +5,9 @@ import {
   type Card,
 
   isRedSuit,
-
+  isStoneCard,
   RANK_LABELS,
-
   SUIT_SYMBOLS,
-
 } from '../core/deck';
 
 import { scaleDuration } from './animUtils';
@@ -44,6 +42,8 @@ export class CardSprite extends Phaser.GameObjects.Container {
 
   private onToggle: (card: Card) => void;
 
+  private onRightClick?: (card: Card) => void;
+
 
 
   constructor(
@@ -60,6 +60,8 @@ export class CardSprite extends Phaser.GameObjects.Container {
 
     metrics?: CardMetrics,
 
+    onRightClick?: (card: Card) => void,
+
   ) {
 
     super(scene, x, y);
@@ -71,6 +73,8 @@ export class CardSprite extends Phaser.GameObjects.Container {
     this.baseY = y;
 
     this.onToggle = onToggle;
+
+    this.onRightClick = onRightClick;
 
 
 
@@ -128,28 +132,29 @@ export class CardSprite extends Phaser.GameObjects.Container {
 
 
 
-    if (card.enhancement?.bonusChips) {
-
-      const bonus = card.enhancement.bonusChips;
-
+    if (isStoneCard(card)) {
+      this.rankText.setText('TAŞ');
+      this.suitText.setText('');
+      this.centerSuit.setText('🪨');
       this.badge = scene.add
-
-        .text(cw / 2 - cw * 0.14, -ch / 2 + ch * 0.1, `+${bonus}`, {
-
+        .text(0, ch * 0.28, '+50', {
           fontSize: this.metrics.badgeFont,
-
-          color: '#f1c40f',
-
+          color: '#bdc3c7',
           fontStyle: 'bold',
-
-          backgroundColor: '#1a1a2e',
-
         })
-
         .setOrigin(0.5);
-
       this.add(this.badge);
-
+    } else if (card.enhancement?.bonusChips) {
+      const bonus = card.enhancement.bonusChips;
+      this.badge = scene.add
+        .text(cw / 2 - cw * 0.14, -ch / 2 + ch * 0.1, `+${bonus}`, {
+          fontSize: this.metrics.badgeFont,
+          color: '#f1c40f',
+          fontStyle: 'bold',
+          backgroundColor: '#1a1a2e',
+        })
+        .setOrigin(0.5);
+      this.add(this.badge);
     }
 
 
@@ -252,9 +257,21 @@ export class CardSprite extends Phaser.GameObjects.Container {
 
     });
 
-    this.on('pointerdown', () => {
+    this.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
 
-      this.onToggle(this.cardData);
+      if (pointer.rightButtonDown()) {
+
+        this.onRightClick?.(this.cardData);
+
+        return;
+
+      }
+
+      if (pointer.leftButtonDown()) {
+
+        this.onToggle(this.cardData);
+
+      }
 
     });
 

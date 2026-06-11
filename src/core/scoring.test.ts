@@ -91,4 +91,59 @@ describe('scoring pipeline', () => {
     );
     expect(pairResult.xMult).toBe(1);
   });
+
+  it('applies cursed trade joker upside and penalty together', () => {
+    const scoringCards = [card(7, 'hearts'), card(7, 'spades')];
+    const handLevels = createDefaultHandLevels();
+    const jokers = JokerManager.fromOwnedIds(['lanet_golge']);
+
+    const result = calculateScore(
+      'pair',
+      scoringCards,
+      scoringCards,
+      jokers,
+      0,
+      handLevels,
+      undefined,
+      1,
+      0.25,
+    );
+
+    // chips 24+40=64, mult 2-2=0 → total 0
+    expect(result.chips).toBe(64);
+    expect(result.mult).toBe(0);
+    expect(result.total).toBe(0);
+  });
+
+  it('applies cursed coin chip gamble from scoreRoll', () => {
+    const scoringCards = [card(7, 'hearts'), card(7, 'spades')];
+    const handLevels = createDefaultHandLevels();
+    const jokers = JokerManager.fromOwnedIds(['lanet_cukur']);
+
+    const win = calculateScore(
+      'pair',
+      scoringCards,
+      scoringCards,
+      jokers,
+      0,
+      handLevels,
+      undefined,
+      1,
+      0.1,
+    );
+    expect(win.chips).toBe(24 + 70);
+
+    const lose = calculateScore(
+      'pair',
+      scoringCards,
+      scoringCards,
+      jokers,
+      0,
+      handLevels,
+      undefined,
+      1,
+      0.9,
+    );
+    expect(lose.chips).toBe(24 - 35);
+  });
 });

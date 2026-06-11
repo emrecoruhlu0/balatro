@@ -5,7 +5,8 @@ import {
   type DeckUpgradeDefinition,
   type RunUpgradeFlags,
 } from './deckUpgrades';
-import { applyShopPrice, type Difficulty } from './difficulty';
+import type { DifficultyAxes } from './difficultyAxes';
+import { applyShopPrice, type Difficulty, type InterestConfig } from './difficulty';
 import { HAND_LEVEL_UP_PRICE } from './handLevels';
 import { ABSOLUTE_MAX_JOKER_SLOTS, JOKER_CATALOG } from './jokers';
 import type { JokerDefinition, JokerManager } from './jokers';
@@ -20,8 +21,11 @@ export function calculateSellPrice(buyPrice: number): number {
   return Math.max(1, Math.floor(buyPrice / 2));
 }
 
-export function calculateInterest(money: number): number {
-  return Math.min(Math.floor(money / INTEREST_DIVISOR), INTEREST_CAP);
+export function calculateInterest(
+  money: number,
+  config: InterestConfig = { cap: INTEREST_CAP, divisor: INTEREST_DIVISOR },
+): number {
+  return Math.min(Math.floor(money / config.divisor), config.cap);
 }
 
 export function sellJokerAt(
@@ -39,6 +43,7 @@ export interface JokerShopOffer {
   kind: 'joker';
   joker: JokerDefinition;
   sold: boolean;
+  isCurse?: boolean;
 }
 
 export interface HandLevelShopOffer {
@@ -78,7 +83,7 @@ export class Shop {
     jokerCount = 3,
   ): JokerShopOffer[] {
     const ownedIds = new Set(jokerManager.owned.map((j) => j.id));
-    const pool = JOKER_CATALOG.filter((j) => !ownedIds.has(j.id));
+    const pool = JOKER_CATALOG.filter((j) => !j.cursed && !ownedIds.has(j.id));
     const shuffled = rng.shuffle(pool);
     const picked = shuffled.slice(0, Math.min(jokerCount, shuffled.length));
 
@@ -87,6 +92,17 @@ export class Shop {
       joker,
       sold: false,
     }));
+  }
+
+  static generateCurseOffer(
+    jokerManager: JokerManager,
+    rng: RunRng,
+  ): JokerShopOffer | null {
+    const ownedIds = new Set(jokerManager.owned.map((j) => j.id));
+    const pool = JOKER_CATALOG.filter((j) => j.cursed && !ownedIds.has(j.id));
+    if (pool.length === 0) return null;
+    const joker = rng.pick(pool);
+    return { kind: 'joker', joker, sold: false, isCurse: true };
   }
 
   static generateConsumableOffer(rng: RunRng): ConsumableShopOffer {
@@ -116,8 +132,15 @@ export class Shop {
     rng: RunRng,
     difficulty: Difficulty,
     jokerCount = 3,
+    axes?: DifficultyAxes,
+    hunterShopTax = 0,
   ): Shop {
-    const handLevelPrice = applyShopPrice(HAND_LEVEL_UP_PRICE, difficulty);
+    const handLevelPrice = applyShopPrice(
+      HAND_LEVEL_UP_PRICE,
+      difficulty,
+      axes,
+      hunterShopTax,
+    );
     const offers: ShopOffer[] = [
       ...Shop.generateJokerOffers(jokerManager, rng, jokerCount),
       Shop.generateConsumableOffer(rng),
@@ -128,6 +151,8 @@ export class Shop {
         sold: false,
       },
     ];
+    const curse = Shop.generateCurseOffer(jokerManager, rng);
+    if (curse) offers.push(curse);
 
     return new Shop(offers);
   }
@@ -138,12 +163,22 @@ export class Shop {
     rng: RunRng,
     difficulty: Difficulty,
     jokerCount = 3,
+    axes?: DifficultyAxes,
+    hunterShopTax = 0,
   ): void {
     const handLevelOffer = this.offers.find((o) => o.kind === 'hand_level');
     const consumableOffer = this.offers.find((o) => o.kind === 'consumable');
     const deckUpgradeOffer = this.offers.find((o) => o.kind === 'deck_upgrade');
+    const curseOffer = this.offers.find(
+      (o): o is JokerShopOffer => o.kind === 'joker' && !!o.isCurse,
+    );
     const newJokerOffers = Shop.generateJokerOffers(jokerManager, rng, jokerCount);
-    const handLevelPrice = applyShopPrice(HAND_LEVEL_UP_PRICE, difficulty);
+    const handLevelPrice = applyShopPrice(
+      HAND_LEVEL_UP_PRICE,
+      difficulty,
+      axes,
+      hunterShopTax,
+    );
     this.offers = [
       ...newJokerOffers,
       consumableOffer?.sold
@@ -158,6 +193,12 @@ export class Shop {
         sold: false,
       },
     ];
+    if (curseOffer && !curseOffer.sold) {
+      this.offers.push(curseOffer);
+    } else if (!curseOffer?.sold) {
+      const curse = Shop.generateCurseOffer(jokerManager, rng);
+      if (curse) this.offers.push(curse);
+    }
   }
 
   canReroll(money: number): boolean {
@@ -170,11 +211,13 @@ export class Shop {
     upgradeFlags: RunUpgradeFlags,
     rng: RunRng,
     difficulty: Difficulty,
+    axes?: DifficultyAxes,
+    hunterShopTax = 0,
   ): { success: boolean; money: number } {
     if (!this.canReroll(money)) {
       return { success: false, money };
     }
-    this.rerollOffers(jokerManager, upgradeFlags, rng, difficulty);
+    this.rerollOffers(jokerManager, upgradeFlags, rng, difficulty, 3, axes, hunterShopTax);
     return { success: true, money: money - REROLL_COST };
   }
 
@@ -190,12 +233,14 @@ export class Shop {
     money: number,
     jokerManager: JokerManager,
     difficulty: Difficulty,
+    axes?: DifficultyAxes,
+    hunterShopTax = 0,
   ): boolean {
     const offer = this.offers[offerIndex];
     if (!offer || offer.kind !== 'joker' || offer.sold) return false;
     if (!jokerManager.hasRoom()) return false;
-    if (jokerManager.owns(offer.joker.id)) return false;
-    return money >= applyShopPrice(offer.joker.price, difficulty);
+    if (!offer.isCurse && jokerManager.owns(offer.joker.id)) return false;
+    return money >= applyShopPrice(offer.joker.price, difficulty, axes, hunterShopTax);
   }
 
   buyJoker(
@@ -203,13 +248,15 @@ export class Shop {
     money: number,
     jokerManager: JokerManager,
     difficulty: Difficulty,
+    axes?: DifficultyAxes,
+    hunterShopTax = 0,
   ): { success: boolean; money: number } {
-    if (!this.canBuyJoker(offerIndex, money, jokerManager, difficulty)) {
+    if (!this.canBuyJoker(offerIndex, money, jokerManager, difficulty, axes, hunterShopTax)) {
       return { success: false, money };
     }
 
     const offer = this.offers[offerIndex] as JokerShopOffer;
-    const price = applyShopPrice(offer.joker.price, difficulty);
+    const price = applyShopPrice(offer.joker.price, difficulty, axes, hunterShopTax);
     const added = jokerManager.add(offer.joker);
     if (!added) {
       return { success: false, money };
@@ -240,11 +287,13 @@ export class Shop {
     money: number,
     inventory: ConsumableInventory,
     difficulty: Difficulty,
+    axes?: DifficultyAxes,
+    hunterShopTax = 0,
   ): boolean {
     const offer = this.offers[offerIndex];
     if (!offer || offer.kind !== 'consumable' || offer.sold) return false;
     if (!inventory.hasRoom()) return false;
-    return money >= applyShopPrice(offer.consumable.price, difficulty);
+    return money >= applyShopPrice(offer.consumable.price, difficulty, axes, hunterShopTax);
   }
 
   buyConsumable(
@@ -252,13 +301,15 @@ export class Shop {
     money: number,
     inventory: ConsumableInventory,
     difficulty: Difficulty,
+    axes?: DifficultyAxes,
+    hunterShopTax = 0,
   ): { success: boolean; money: number; consumableId?: string } {
-    if (!this.canBuyConsumable(offerIndex, money, inventory, difficulty)) {
+    if (!this.canBuyConsumable(offerIndex, money, inventory, difficulty, axes, hunterShopTax)) {
       return { success: false, money };
     }
 
     const offer = this.offers[offerIndex] as ConsumableShopOffer;
-    const price = applyShopPrice(offer.consumable.price, difficulty);
+    const price = applyShopPrice(offer.consumable.price, difficulty, axes, hunterShopTax);
     const added = inventory.add(offer.consumable.id);
     if (!added) {
       return { success: false, money };
@@ -278,6 +329,8 @@ export class Shop {
     flags: RunUpgradeFlags,
     currentMaxJokerSlots: number,
     difficulty: Difficulty,
+    axes?: DifficultyAxes,
+    hunterShopTax = 0,
   ): boolean {
     const offer = this.offers[offerIndex];
     if (!offer || offer.kind !== 'deck_upgrade' || offer.sold) return false;
@@ -288,19 +341,21 @@ export class Shop {
     ) {
       return false;
     }
-    return money >= applyShopPrice(offer.upgrade.price, difficulty);
+    return money >= applyShopPrice(offer.upgrade.price, difficulty, axes, hunterShopTax);
   }
 
   buyDeckUpgrade(
     offerIndex: number,
     money: number,
     difficulty: Difficulty,
+    axes?: DifficultyAxes,
+    hunterShopTax = 0,
   ): { success: boolean; money: number; upgrade?: DeckUpgradeDefinition } {
     const offer = this.offers[offerIndex];
     if (!offer || offer.kind !== 'deck_upgrade' || offer.sold) {
       return { success: false, money };
     }
-    const price = applyShopPrice(offer.upgrade.price, difficulty);
+    const price = applyShopPrice(offer.upgrade.price, difficulty, axes, hunterShopTax);
     if (money < price) {
       return { success: false, money };
     }

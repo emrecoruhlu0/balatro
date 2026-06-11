@@ -1,7 +1,8 @@
 import type { Card } from './deck';
 import type { HandType } from './handEvaluator';
 import type { BlindDefinition } from './blinds';
-import { isBlackSuit } from './deck';
+import { isBlackSuit, STONE_CHIP_VALUE } from './deck';
+import { getStoneCards } from './handEvaluator';
 import type { JokerContribution, JokerManager, ScoreContext } from './jokers';
 import {
   getHandLevel,
@@ -128,11 +129,13 @@ export function calculateScore(
   handLevels: HandLevels,
   blind?: BlindDefinition,
   handsRemaining = 1,
+  scoreRoll?: number,
 ): ScoreResult {
   const data = getHandData(handType, handLevels);
   const baseChips = data.chips;
   const baseMult = data.mult;
   const cardChips = sumCardChips(scoringCards);
+  const stoneChips = getStoneCards(selectedCards).length * STONE_CHIP_VALUE;
 
   const initialCtx: ScoreContext = {
     handType,
@@ -140,14 +143,15 @@ export function calculateScore(
     scoringCards,
     baseChips,
     baseMult,
-    cardChips,
-    chips: baseChips + cardChips,
+    cardChips: cardChips + stoneChips,
+    chips: baseChips + cardChips + stoneChips,
     mult: baseMult,
     xMult: 1,
     handsPlayedThisBlind,
     handsRemaining,
     ownedJokerCount: jokerManager.count,
     contributions: [],
+    scoreRoll,
   };
 
   const finalCtx = jokerManager.applyAll(initialCtx);

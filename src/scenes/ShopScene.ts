@@ -16,12 +16,15 @@ import {
   type ShopOffer,
 } from '../core/shop';
 import { MAX_CONSUMABLE_SLOTS } from '../core/consumables';
-import { ABSOLUTE_MAX_JOKER_SLOTS } from '../core/jokers';
+import { ABSOLUTE_MAX_JOKER_SLOTS, type JokerDefinition } from '../core/jokers';
 import { formatCardLabel } from '../core/deckUpgrades';
 import { clearRunSave, saveRunInShop } from '../core/runSave';
 import { ConsumableSlot } from '../ui/ConsumableSlot';
 import { JokerSlot } from '../ui/JokerSlot';
+import { JokerTooltip } from '../ui/JokerTooltip';
 import { bindSceneResize, computeShopLayout, dim } from '../ui/layout';
+import { BGM } from '../ui/bgm';
+import { createSoundToggleButton } from '../ui/SoundToggleButton';
 import { THEME } from '../ui/theme';
 
 export class ShopScene extends Phaser.Scene {
@@ -41,6 +44,7 @@ export class ShopScene extends Phaser.Scene {
   private ownedLabelText!: Phaser.GameObjects.Text;
   private consumablesLabelText!: Phaser.GameObjects.Text;
   private offersLabelText!: Phaser.GameObjects.Text;
+  private jokerTooltip!: JokerTooltip;
   private onResize = () => this.applyShopLayout();
 
   constructor() {
@@ -56,11 +60,19 @@ export class ShopScene extends Phaser.Scene {
         this.state.runUpgradeFlags,
         this.state.rng,
         this.state.difficulty,
+        3,
+        this.state.axes,
+        this.state.hunterShopTax,
       );
   }
 
   private shopPrice(base: number): number {
-    return applyShopPrice(base, this.state.difficulty);
+    return applyShopPrice(
+      base,
+      this.state.difficulty,
+      this.state.axes,
+      this.state.hunterShopTax,
+    );
   }
 
   private layout() {
@@ -158,11 +170,16 @@ export class ShopScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
+    this.jokerTooltip = new JokerTooltip(this);
+    this.jokerTooltip.setDepth(500);
     this.createRerollButton(width);
-    this.refreshOwnedSlotInteractions();
+    this.wireOwnedJokerSlots();
     this.renderOffers();
     this.createContinueButton(width, height);
     this.updateHud();
+    createSoundToggleButton(this);
+    BGM.setRunFromState(this.state);
+    BGM.start();
     bindSceneResize(this, this.onResize);
   }
 
@@ -269,7 +286,7 @@ export class ShopScene extends Phaser.Scene {
       this.consumableSlots[i]?.setConsumable(this.state.consumableInventory.getAt(i));
     }
     this.updateRerollButton();
-    this.refreshOwnedSlotInteractions();
+    this.wireOwnedJokerSlots();
   }
 
   private createRerollButton(width: number): void {
@@ -321,32 +338,54 @@ export class ShopScene extends Phaser.Scene {
     }
   }
 
-  private refreshOwnedSlotInteractions(): void {
+  private wireOwnedJokerSlots(): void {
     for (let i = 0; i < ABSOLUTE_MAX_JOKER_SLOTS; i++) {
       const slot = this.ownedSlots[i];
       const joker = this.state.ownedJokers[i];
-      if (!slot || i >= this.state.maxJokerSlots) continue;
+      if (!slot || i >= this.state.maxJokerSlots) {
+        slot?.setCallbacks(undefined);
+        continue;
+      }
 
-      slot.removeAllListeners();
-      slot.disableInteractive();
-
-      if (!joker) continue;
+      if (!joker) {
+        slot.setCallbacks(undefined);
+        continue;
+      }
 
       const sellPrice = calculateSellPrice(joker.price);
-      const hitW = this.layout().ownedJokerSlotW;
-      const hitH = this.layout().ownedJokerSlotH;
-      slot.setInteractive(
-        new Phaser.Geom.Rectangle(0, 0, hitW, hitH),
-        Phaser.Geom.Rectangle.Contains,
-      );
-      slot.on('pointerover', () => {
-        this.sellHintText.setText(`Sat ($${sellPrice}) — tıkla`);
+      slot.setCallbacks({
+        onEnter: (owned, worldX, worldY) => {
+          this.jokerTooltip.show(owned, worldX, worldY);
+          this.sellHintText.setText(`Sat ($${sellPrice}) — tıkla`);
+        },
+        onLeave: () => {
+          this.jokerTooltip.hide();
+          this.sellHintText.setText('');
+        },
+        onPress: () => this.onSellJoker(i),
       });
-      slot.on('pointerout', () => {
-        this.sellHintText.setText('');
-      });
-      slot.on('pointerdown', () => this.onSellJoker(i));
     }
+  }
+
+  private showShopHint(message: string, durationMs = 1800): void {
+    this.sellHintText.setText(message);
+    this.time.delayedCall(durationMs, () => {
+      if (this.sellHintText?.active) this.sellHintText.setText('');
+    });
+  }
+
+  private getJokerBuyBlockReason(offerIndex: number): string | null {
+    const offer = this.shop.offers[offerIndex];
+    if (!offer || offer.kind !== 'joker' || offer.sold) return null;
+    if (!this.state.jokerManager.hasRoom()) return 'Joker slotu dolu';
+    if (this.state.jokerManager.owns(offer.joker.id)) {
+      return 'Bu jokere zaten sahipsin';
+    }
+    const price = this.shopPrice(offer.joker.price);
+    if (this.state.money < price) {
+      return `Yetersiz para ($${price} gerekli)`;
+    }
+    return null;
   }
 
   private onSellJoker(slotIndex: number): void {
@@ -378,6 +417,8 @@ export class ShopScene extends Phaser.Scene {
       this.state.runUpgradeFlags,
       this.state.rng,
       this.state.difficulty,
+      this.state.axes,
+      this.state.hunterShopTax,
     );
     if (!result.success) return;
 
@@ -453,7 +494,7 @@ export class ShopScene extends Phaser.Scene {
     cardW: number,
     cardH: number,
   ): Phaser.GameObjects.Container {
-    const container = this.add.container(x, y);
+    const container = this.add.container(x, y).setDepth(50);
     const sold = offer.sold;
 
     if (offer.kind === 'joker') {
@@ -478,6 +519,7 @@ export class ShopScene extends Phaser.Scene {
     canBuy: boolean,
     onBuy: () => void,
     labelColor = '#ffffff',
+    alwaysClickable = false,
   ): void {
     const btnY = cardH / 2 - dim(this, 22);
     const btnW = Math.min(cardW - dim(this, 24), dim(this, 150));
@@ -492,12 +534,24 @@ export class ShopScene extends Phaser.Scene {
 
     container.add([btn, btnLabel]);
 
-    if (canBuy) {
+    if (canBuy || alwaysClickable) {
       btn.setInteractive({ useHandCursor: true });
       btn.on('pointerover', () => btn.setAlpha(0.82));
       btn.on('pointerout', () => btn.setAlpha(1));
       btn.on('pointerdown', onBuy);
     }
+  }
+
+  private wireJokerOfferHover(
+    target: Phaser.GameObjects.Rectangle,
+    joker: JokerDefinition,
+  ): void {
+    target.setInteractive({ useHandCursor: true });
+    target.on('pointerover', () => {
+      const bounds = target.getBounds();
+      this.jokerTooltip.show(joker, bounds.centerX, bounds.bottom + 8);
+    });
+    target.on('pointerout', () => this.jokerTooltip.hide());
   }
 
   private renderJokerOffer(
@@ -513,15 +567,27 @@ export class ShopScene extends Phaser.Scene {
     const textW = cardW - pad * 2;
     const top = -cardH / 2;
 
+    const isCurse = offer.isCurse || offer.joker.cursed;
     const bg = this.add
-      .rectangle(0, 0, cardW, cardH, sold ? 0x2a2a3e : 0x16213e)
-      .setStrokeStyle(2, sold ? 0x555555 : 0x0f3460);
+      .rectangle(0, 0, cardW, cardH, sold ? 0x2a2a3e : isCurse ? 0x2a1520 : 0x16213e)
+      .setStrokeStyle(2, sold ? 0x555555 : isCurse ? 0x9d0208 : 0x0f3460);
     container.add(bg);
 
+    if (isCurse && !sold) {
+      const curseBadge = this.add
+        .text(0, top + dim(this, 4), 'LANET', {
+          fontSize: '11px',
+          color: '#ff6b81',
+          fontStyle: 'bold',
+        })
+        .setOrigin(0.5, 0);
+      container.add(curseBadge);
+    }
+
     const name = this.add
-      .text(0, top + dim(this, 12), offer.joker.name, {
+      .text(0, top + dim(this, isCurse ? 20 : 12), offer.joker.name, {
         fontSize: L.fontOfferName,
-        color: sold ? '#888888' : THEME.textGold,
+        color: sold ? '#888888' : isCurse ? '#ff8c8c' : THEME.textGold,
         fontStyle: 'bold',
         align: 'center',
         wordWrap: { width: textW },
@@ -550,11 +616,14 @@ export class ShopScene extends Phaser.Scene {
     container.add(price);
 
     if (!sold) {
+      this.wireJokerOfferHover(bg, offer.joker);
       const canBuy = this.shop.canBuyJoker(
         index,
         this.state.money,
         this.state.jokerManager,
         this.state.difficulty,
+        this.state.axes,
+        this.state.hunterShopTax,
       );
       this.addOfferBuyButton(
         container,
@@ -563,9 +632,20 @@ export class ShopScene extends Phaser.Scene {
         'Satın Al',
         canBuy ? 0xe94560 : 0x555555,
         canBuy,
-        () => this.onBuyJoker(index),
+        () => this.tryBuyJoker(index),
+        '#ffffff',
+        true,
       );
     }
+  }
+
+  private tryBuyJoker(offerIndex: number): void {
+    const blockReason = this.getJokerBuyBlockReason(offerIndex);
+    if (blockReason) {
+      this.showShopHint(blockReason);
+      return;
+    }
+    this.onBuyJoker(offerIndex);
   }
 
   private renderConsumableOffer(
@@ -622,6 +702,8 @@ export class ShopScene extends Phaser.Scene {
         this.state.money,
         this.state.consumableInventory,
         this.state.difficulty,
+        this.state.axes,
+        this.state.hunterShopTax,
       );
       this.addOfferBuyButton(
         container,
@@ -641,6 +723,8 @@ export class ShopScene extends Phaser.Scene {
       this.state.money,
       this.state.consumableInventory,
       this.state.difficulty,
+      this.state.axes,
+      this.state.hunterShopTax,
     );
     if (!result.success) return;
 
@@ -713,6 +797,8 @@ export class ShopScene extends Phaser.Scene {
         this.state.runUpgradeFlags,
         this.state.maxJokerSlots,
         this.state.difficulty,
+        this.state.axes,
+        this.state.hunterShopTax,
       );
       const needsPicker = offer.upgrade.effect.type === 'enhance_card';
       this.addOfferBuyButton(
@@ -750,6 +836,8 @@ export class ShopScene extends Phaser.Scene {
         this.state.runUpgradeFlags,
         this.state.maxJokerSlots,
         this.state.difficulty,
+        this.state.axes,
+        this.state.hunterShopTax,
       )
     ) {
       return;
@@ -762,6 +850,8 @@ export class ShopScene extends Phaser.Scene {
       offerIndex,
       this.state.money,
       this.state.difficulty,
+      this.state.axes,
+      this.state.hunterShopTax,
     );
     if (!buyResult.success) return;
 
@@ -1023,8 +1113,14 @@ export class ShopScene extends Phaser.Scene {
       this.state.money,
       this.state.jokerManager,
       this.state.difficulty,
+      this.state.axes,
+      this.state.hunterShopTax,
     );
-    if (!result.success) return;
+    if (!result.success) {
+      const blockReason = this.getJokerBuyBlockReason(offerIndex);
+      if (blockReason) this.showShopHint(blockReason);
+      return;
+    }
 
     this.applyPurchase(result.money);
     this.state.syncJokerStats();
@@ -1121,6 +1217,7 @@ export class ShopScene extends Phaser.Scene {
           antesCompleted: am.totalAntes,
           totalAntes: am.totalAntes,
           finalMoney: this.state.money,
+          finalScore: am.accumulatedRunScore,
         },
       });
       return;

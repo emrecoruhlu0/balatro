@@ -2,13 +2,15 @@
 
 Portreler **Admurin** tarafından hazırlanan [Pixel Art Bosses](https://opengameart.org/content/pixel-art-bosses) paketinden alınmıştır (CC0 1.0).
 
-| Oyun boss'u | Kaynak karakter | Dosya |
-|-------------|-----------------|-------|
-| Cam (glass) | Pengu | `pengu_idle.png` ilk kare |
-| Çelik (steel) | Badger | `badger_idle.png` ilk kare |
-| Altın (gold) | Dino Rex | `dino_rex_idle.png` ilk kare |
-| Floş (flush) | Frogger | `frogger_idle.png` ilk kare |
-| As (ace) | Gollux | `gollux_idle.png` ilk kare |
-| Hız (speed) | Dino Tri | `dino_tri_idle.png` ilk kare |
+HUD ve blind giriş ekranında **idle animasyonu** (spritesheet ilk satır) döngü halinde oynatılır.
 
-Ham spritesheet'ler `public/bosses/_src/` altında (geliştirme kaynağı).
+| Oyun boss'u | Kaynak karakter | Idle sheet |
+|-------------|-----------------|------------|
+| Cam (glass) | Pengu | `glass_idle.png` (5 kare) |
+| Çelik (steel) | Badger | `steel_idle.png` (5 kare) |
+| Altın (gold) | Dino Rex | `gold_idle.png` (5 kare) |
+| Floş (flush) | Frogger | `flush_idle.png` (5 kare) |
+| As (ace) | Gollux | `ace_idle.png` (5 kare) |
+| Hız (speed) | Dino Tri | `speed_idle.png` (6 kare) |
+
+Ham zip arşivleri `public/bosses/_src/` altında (gitignore; geliştirme kaynağı).

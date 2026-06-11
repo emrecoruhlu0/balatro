@@ -5,9 +5,30 @@ import {
   getMaxSelection,
   isSkippableBlind,
 } from './blinds';
-import { getStartingMoney, type Difficulty } from './difficulty';
+import {
+  CONTRACT_REWARD_MULT,
+  CONTRACT_TARGET_MULT,
+  type ContractChoice,
+} from './contracts';
+import {
+  axesFromPreset,
+  type DifficultyAxes,
+} from './difficultyAxes';
+import { getInterestConfig, getStartingMoney, type Difficulty } from './difficulty';
+import {
+  applyStoneToDeck,
+  countDebuff,
+  pickRandomHunterDebuff,
+  type HunterDebuffType,
+} from './hunterDebuffs';
+import { type GameMode } from './gameMode';
 import { RunRng } from './rng';
-import { applyTagReward, pickRandomTag, type TagDefinition } from './tags';
+import {
+  applyRiskyContractReward,
+  applyTagReward,
+  pickRandomTag,
+  type TagDefinition,
+} from './tags';
 import { Deck, type Card } from './deck';
 import type { HandType } from './handEvaluator';
 import {
@@ -40,6 +61,9 @@ export type BlindOutcome = 'playing' | 'won' | 'lost' | 'run_complete';
 export interface RunOptions {
   difficulty?: Difficulty;
   seed?: string;
+  gameMode?: GameMode;
+  axes?: DifficultyAxes;
+  useCustomAxes?: boolean;
 }
 
 export interface RunStats {
@@ -58,6 +82,8 @@ export interface RunStats {
 
 export class GameState {
   difficulty: Difficulty;
+  gameMode: GameMode;
+  axes: DifficultyAxes;
   seed: string;
   rng: RunRng;
   deck: Deck;
@@ -81,6 +107,10 @@ export class GameState {
   blindOutcome: BlindOutcome = 'playing';
   lastReward = 0;
   currentSkipTag: TagDefinition | null = null;
+  contractChoice: ContractChoice | null = null;
+  contractTargetMult = 1;
+  contractRewardMult = 1;
+  hunterDebuffs: HunterDebuffType[] = [];
   stats: RunStats = {
     moneyEarned: 0,
     blindsBeaten: 0,
@@ -93,12 +123,65 @@ export class GameState {
 
   constructor(options: RunOptions = {}) {
     this.difficulty = options.difficulty ?? 'normal';
+    this.gameMode = options.gameMode ?? 'standard';
+    this.axes =
+      options.useCustomAxes && options.axes
+        ? options.axes
+        : axesFromPreset(this.difficulty);
     this.rng = new RunRng(options.seed);
     this.seed = this.rng.seed;
-    this.anteManager = new AnteManager(undefined, this.difficulty, this.rng);
+    this.anteManager = new AnteManager(
+      undefined,
+      this.difficulty,
+      this.rng,
+      undefined,
+      this.gameMode,
+      this.axes,
+    );
     this.deck = new Deck();
-    this.money = getStartingMoney(this.difficulty);
+    this.money = getStartingMoney(this.difficulty, this.axes);
     this.startBlind();
+  }
+
+  get hunterShopTax(): number {
+    return countDebuff(this.hunterDebuffs, 'shop_tax');
+  }
+
+  getEffectiveTargetScore(): number {
+    return Math.round(
+      this.anteManager.currentBlind.targetScore * this.contractTargetMult,
+    );
+  }
+
+  /** Leaderboard / koşu toplamı: geçilen blind skorları + bu blind. */
+  getTotalRunScore(): number {
+    return this.anteManager.accumulatedRunScore + this.runScore;
+  }
+
+  applyContract(choice: ContractChoice): string {
+    this.contractChoice = choice;
+    this.contractTargetMult = CONTRACT_TARGET_MULT[choice];
+    this.contractRewardMult = CONTRACT_REWARD_MULT[choice];
+    if (choice === 'risky') {
+      return applyRiskyContractReward(this);
+    }
+    return 'Güvenli sözleşme: düşük hedef, düşük ödül';
+  }
+
+  clearContract(): void {
+    this.contractChoice = null;
+    this.contractTargetMult = 1;
+    this.contractRewardMult = 1;
+  }
+
+  onBossDefeated(): string | null {
+    if (this.gameMode !== 'boss_hunt') return null;
+    const debuff = pickRandomHunterDebuff(this.hunterDebuffs, this.rng);
+    this.hunterDebuffs.push(debuff.type);
+    if (debuff.type === 'add_stone') {
+      applyStoneToDeck(this.deck);
+    }
+    return debuff.label;
   }
 
   get ownedJokers() {
@@ -119,12 +202,17 @@ export class GameState {
   startBlind(): void {
     const blind = this.anteManager.currentBlind;
     const { extraHands, extraDiscards } = getBlindBonuses(this.jokerManager);
+    const hunterDiscardPenalty = countDebuff(this.hunterDebuffs, 'lose_discard');
     this.runScore = 0;
     this.handsRemaining = blind.handsLimit + extraHands;
-    this.discardsRemaining = blind.discardsLimit + extraDiscards;
+    this.discardsRemaining = Math.max(
+      0,
+      blind.discardsLimit + extraDiscards - hunterDiscardPenalty,
+    );
     this.handsPlayedThisBlind = 0;
     this.blindOutcome = 'playing';
     this.lastReward = 0;
+    this.clearContract();
     this.rollSkipTagForCurrentBlind();
     this.deck.reset();
     this.hand = [];
@@ -258,15 +346,16 @@ export class GameState {
 
   checkBlindEnd(): void {
     const blind = this.anteManager.currentBlind;
-    const { targetScore } = blind;
+    const targetScore = this.getEffectiveTargetScore();
     if (this.runScore >= targetScore) {
       this.blindOutcome = 'won';
-      this.lastReward = blind.rewardMoney;
+      this.lastReward = Math.round(blind.rewardMoney * this.contractRewardMult);
       this.money += this.lastReward;
       this.stats.moneyEarned += this.lastReward;
       this.stats.blindsBeaten += 1;
       if (blind.bossEffect?.type) {
         this.stats.bossesBeaten.push(blind.bossEffect.type);
+        this.onBossDefeated();
       }
       return;
     }
@@ -418,7 +507,8 @@ export class GameState {
 
   /** Apply interest bonus when leaving shop. Returns amount earned. */
   applyInterest(): number {
-    const bonus = calculateInterest(this.money);
+    const config = getInterestConfig(this.difficulty, this.axes);
+    const bonus = calculateInterest(this.money, config);
     if (bonus <= 0) return 0;
     this.money += bonus;
     this.stats.moneyEarned += bonus;

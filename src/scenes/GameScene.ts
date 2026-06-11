@@ -11,10 +11,19 @@ import { evaluateHand } from '../core/handEvaluator';
 import { getTopHandLevels } from '../core/handLevels';
 import { calculateScore } from '../core/scoring';
 import type { BlindDefinition } from '../core/blinds';
+import { getBossDramaHints } from '../core/bossDrama';
+import {
+  canOfferContract,
+  getContractPreview,
+  type ContractChoice,
+} from '../core/contracts';
 import { getBossRuleText, isBossBlind } from '../core/blinds';
+import type { GameMode } from '../core/gameMode';
+import type { DifficultyAxes } from '../core/difficultyAxes';
 import type { ConsumableDefinition } from '../core/consumables';
 import { MAX_CONSUMABLE_SLOTS } from '../core/consumables';
 import type { Suit } from '../core/deck';
+import { getPlayBlindPreview, getSkipBlindPreview } from '../core/tags';
 import { SUIT_SYMBOLS } from '../core/deck';
 import { ABSOLUTE_MAX_JOKER_SLOTS } from '../core/jokers';
 import {
@@ -38,7 +47,13 @@ import { clearRunSave, saveRunInGame, saveRunInShop } from '../core/runSave';
 import { Shop } from '../core/shop';
 import { markTutorialSeen, TUTORIAL_STEPS } from '../core/tutorial';
 import { setScoringFastForward, shouldPlayScreenShake, tweenOrInstant } from '../ui/animUtils';
+import { BGM } from '../ui/bgm';
+import { createSoundToggleButton } from '../ui/SoundToggleButton';
 import { Sounds } from '../ui/sounds';
+import {
+  bossPortraitTextureReady,
+  playBossPortraitAnim,
+} from '../ui/bossPortraits';
 import { getBossTheme, hexColor } from '../ui/bossThemes';
 import { THEME } from '../ui/theme';
 import {
@@ -70,6 +85,7 @@ export class GameScene extends Phaser.Scene {
   private bossRuleText!: Phaser.GameObjects.Text;
   private targetText!: Phaser.GameObjects.Text;
   private runScoreText!: Phaser.GameObjects.Text;
+  private totalRunScoreText!: Phaser.GameObjects.Text;
   private runScoreBg!: Phaser.GameObjects.Rectangle;
   private handsText!: Phaser.GameObjects.Text;
   private discardsText!: Phaser.GameObjects.Text;
@@ -88,7 +104,7 @@ export class GameScene extends Phaser.Scene {
   private feltBg!: Phaser.GameObjects.Rectangle;
   private hudBar!: Phaser.GameObjects.Rectangle;
   private bossPortraitFrame!: Phaser.GameObjects.Rectangle;
-  private bossPortrait!: Phaser.GameObjects.Image;
+  private bossPortrait!: Phaser.GameObjects.Sprite;
   private playLabel!: Phaser.GameObjects.Text;
   private discardLabel!: Phaser.GameObjects.Text;
   private tarotLabel!: Phaser.GameObjects.Text;
@@ -98,6 +114,17 @@ export class GameScene extends Phaser.Scene {
   private scoringFastForwardHeld = false;
   private onScoringPointerDown = () => this.handleScoringFastForward(true);
   private onScoringPointerUp = () => this.handleScoringFastForward(false);
+  private onBackgroundPointerDown = (
+    _pointer: Phaser.Input.Pointer,
+    objects: Phaser.GameObjects.GameObject[],
+  ) => {
+    if (this.inputLocked || this.state.blindOutcome !== 'playing') return;
+    if (this.overlay || this.consumableUseState) return;
+    if (this.state.selectedIds.size === 0) return;
+    if (this.isPointerOverCard(objects)) return;
+    if (objects.length > 0) return;
+    this.clearCardSelection();
+  };
 
   constructor() {
     super({ key: 'GameScene' });
@@ -110,6 +137,9 @@ export class GameScene extends Phaser.Scene {
       showTutorial?: boolean;
       difficulty?: Difficulty;
       seed?: string;
+      gameMode?: GameMode;
+      axes?: DifficultyAxes;
+      useCustomAxes?: boolean;
     } = {},
   ): void {
     // Phaser reuses this scene instance; without an explicit state, start a fresh run.
@@ -118,6 +148,9 @@ export class GameScene extends Phaser.Scene {
       new GameState({
         difficulty: data.difficulty,
         seed: data.seed,
+        gameMode: data.gameMode,
+        axes: data.axes,
+        useCustomAxes: data.useCustomAxes,
       });
     this.showBlindIntro = data.showBlindIntro ?? !data.state;
     this.showTutorial = data.showTutorial ?? false;
@@ -154,7 +187,7 @@ export class GameScene extends Phaser.Scene {
       .setVisible(false);
 
     this.bossPortrait = this.add
-      .image(0, 0, 'boss_glass')
+      .sprite(0, 0, 'boss_glass', 0)
       .setDisplaySize(48, 48)
       .setDepth(13)
       .setVisible(false);
@@ -183,9 +216,14 @@ export class GameScene extends Phaser.Scene {
     });
 
     this.runScoreText = this.add.text(width / 2, 48, '', {
-      fontSize: fs(this, 30),
+      fontSize: fs(this, 26),
       color: THEME.textGreen,
       fontStyle: 'bold',
+    }).setOrigin(0.5);
+
+    this.totalRunScoreText = this.add.text(width / 2, 58, '', {
+      fontSize: fs(this, 11),
+      color: THEME.textMuted,
     }).setOrigin(0.5);
 
     this.handsText = this.add.text(width - 32, 14, '', {
@@ -300,6 +338,28 @@ export class GameScene extends Phaser.Scene {
     });
     this.playButton.on('pointerout', () => this.updateActionButtons());
 
+    createSoundToggleButton(this, {
+      position: () => {
+        const L = computeGameLayout(
+          this,
+          this.state.hand.length || this.state.handSize,
+          this.state.maxJokerSlots,
+        );
+        const half = dim(this, 20);
+        const margin = dim(this, 12);
+        return {
+          x: this.scale.width - margin - half,
+          y: L.hudBarY + L.hudBarH / 2 + margin + half,
+        };
+      },
+    });
+    BGM.setRunFromState(this.state);
+    BGM.start();
+    this.input.mouse?.disableContextMenu();
+    this.input.on('pointerdown', this.onBackgroundPointerDown);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.input.off('pointerdown', this.onBackgroundPointerDown);
+    });
     bindSceneResize(this, this.onResize);
     this.applyLayout();
     this.updateHud();
@@ -328,7 +388,7 @@ export class GameScene extends Phaser.Scene {
     );
     const L = this.gameLayout;
     const margin = dim(this, 32);
-    const leftX = this.layoutBossHud(margin, L.hudBarY);
+    const leftX = this.layoutBossHud(margin, L.hudBarY, L.hudBarH);
 
     this.feltBg.setPosition(width / 2, height / 2);
     this.feltBg.setSize(width, height);
@@ -336,10 +396,13 @@ export class GameScene extends Phaser.Scene {
     this.hudBar.setPosition(width / 2, L.hudBarY);
     this.hudBar.setSize(L.hudBarW, L.hudBarH);
 
-    this.runScoreBg.setPosition(width / 2, L.runScoreY);
+    const runScoreCenterY = (L.runScoreY + L.runScoreTotalY) / 2;
+    this.runScoreBg.setPosition(width / 2, runScoreCenterY);
     this.runScoreBg.setSize(L.runScoreBgW, L.runScoreBgH);
     this.runScoreText.setPosition(width / 2, L.runScoreY);
-    this.runScoreText.setFontSize(fs(this, 30));
+    this.runScoreText.setFontSize(fs(this, 26));
+    this.totalRunScoreText.setPosition(width / 2, L.runScoreTotalY);
+    this.totalRunScoreText.setFontSize(fs(this, 11));
 
     this.anteText.setPosition(leftX, dim(this, 10));
     this.anteText.setFontSize(fs(this, 14));
@@ -543,8 +606,10 @@ export class GameScene extends Phaser.Scene {
         totalAntes: am.totalAntes,
         currentAnte: am.currentAnte,
         finalMoney: this.state.money,
-        finalScore: victory ? undefined : this.state.runScore,
-        targetScore: victory ? undefined : am.currentBlind.targetScore,
+        finalScore: victory
+          ? this.state.getTotalRunScore()
+          : this.state.runScore,
+        targetScore: victory ? undefined : this.state.getEffectiveTargetScore(),
       },
     };
   }
@@ -558,8 +623,9 @@ export class GameScene extends Phaser.Scene {
     this.blindNameText.setText(am.getBlindLabel());
     this.bossRuleText.setText(bossRule ?? '');
     this.bossRuleText.setVisible(!!bossRule);
-    this.targetText.setText(`Hedef: ${blind.targetScore}`);
+    this.targetText.setText(`Hedef: ${this.state.getEffectiveTargetScore()}`);
     this.runScoreText.setText(`${this.state.runScore}`);
+    this.totalRunScoreText.setText(`Toplam ${this.state.getTotalRunScore()}`);
     this.handsText.setText(`Kalan el: ${this.state.handsRemaining}`);
     this.discardsText.setText(`Kalan atış: ${this.state.discardsRemaining}`);
     this.moneyText.setText(`$ ${this.state.money}`);
@@ -602,29 +668,31 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private layoutBossHud(margin: number, hudBarY: number): number {
+  private layoutBossHud(margin: number, hudBarY: number, hudBarH: number): number {
     const blind = this.state.anteManager.currentBlind;
     const theme = getBossTheme(blind);
-    const portraitSize = dim(this, 56);
-    const innerSize = dim(this, 48);
-    const showPortrait = !!theme && this.textures.exists(theme.portraitKey);
+    const portraitSize = Math.min(dim(this, 84), hudBarH - dim(this, 12));
+    const innerSize = portraitSize - dim(this, 8);
+    const showPortrait = !!theme && bossPortraitTextureReady(this, theme.portraitKey);
 
     if (showPortrait && theme) {
       const px = margin + portraitSize / 2;
-      const py = hudBarY - dim(this, 6);
+      const py = hudBarY;
       this.bossPortraitFrame
         .setPosition(px, py)
         .setSize(portraitSize, portraitSize)
         .setStrokeStyle(2, theme.hudAccent)
         .setVisible(true);
       this.bossPortrait
-        .setTexture(theme.portraitKey)
+        .setTexture(theme.portraitKey, 0)
         .setPosition(px, py)
         .setDisplaySize(innerSize, innerSize)
         .setVisible(true);
-      return margin + portraitSize + dim(this, 10);
+      playBossPortraitAnim(this.bossPortrait, theme.portraitKey);
+      return margin + portraitSize + dim(this, 12);
     }
 
+    this.bossPortrait.anims.stop();
     this.bossPortraitFrame.setVisible(false);
     this.bossPortrait.setVisible(false);
     return margin;
@@ -634,7 +702,7 @@ export class GameScene extends Phaser.Scene {
     const theme = getBossTheme(blind);
     const L = this.gameLayout ?? computeGameLayout(this, this.state.hand.length, this.state.maxJokerSlots);
     const margin = dim(this, 32);
-    const leftX = this.layoutBossHud(margin, L.hudBarY);
+    const leftX = this.layoutBossHud(margin, L.hudBarY, L.hudBarH);
 
     this.anteText.setX(leftX);
     this.blindNameText.setX(leftX);
@@ -680,7 +748,7 @@ export class GameScene extends Phaser.Scene {
   private flashRunScore(): void {
     this.runScoreBg.setFillStyle(THEME.accentGreen, 1);
     tweenOrInstant(this, {
-      targets: [this.runScoreText, this.runScoreBg],
+      targets: [this.runScoreText, this.totalRunScoreText, this.runScoreBg],
       scaleX: 1.15,
       scaleY: 1.15,
       duration: 140,
@@ -692,6 +760,7 @@ export class GameScene extends Phaser.Scene {
       this.runScoreText.setColor(THEME.textGreen);
       this.runScoreBg.setFillStyle(THEME.panel, 0.9);
       this.runScoreText.setScale(1);
+      this.totalRunScoreText.setScale(1);
       this.runScoreBg.setScale(1);
     });
   }
@@ -718,6 +787,7 @@ export class GameScene extends Phaser.Scene {
         card,
         (c) => this.onCardToggle(c),
         L.cardMetrics,
+        (c) => this.onCardRightClick(c),
       );
       const selected = this.state.selectedIds.has(card.id);
       sprite.setSelected(selected, baseY);
@@ -730,6 +800,34 @@ export class GameScene extends Phaser.Scene {
     });
 
     this.previousHandIds = this.state.hand.map((c) => c.id);
+  }
+
+  private isPointerOverCard(objects: Phaser.GameObjects.GameObject[]): boolean {
+    for (const obj of objects) {
+      let node: Phaser.GameObjects.GameObject | null = obj;
+      while (node) {
+        if (this.cardSprites.includes(node as CardSprite)) return true;
+        node = node.parentContainer ?? null;
+      }
+    }
+    return false;
+  }
+
+  private clearCardSelection(): void {
+    if (this.state.selectedIds.size === 0) return;
+    this.state.selectedIds.clear();
+    const baseY = this.gameLayout?.handY ?? this.scale.height * 0.55;
+    for (const sprite of this.cardSprites) {
+      sprite.setSelected(false, baseY);
+    }
+    const playBlock = this.state.getPlayBlockReason();
+    if (playBlock) {
+      this.infoText.setText(playBlock);
+    } else {
+      this.infoText.setText(`1–${this.state.maxSelectable} kart seç`);
+    }
+    this.updateActionButtons();
+    this.updateHandPreview();
   }
 
   private onCardToggle(card: Card): void {
@@ -768,6 +866,129 @@ export class GameScene extends Phaser.Scene {
     this.updateHandPreview();
   }
 
+  private onCardRightClick(_card: Card): void {
+    if (this.inputLocked || this.state.blindOutcome !== 'playing') return;
+    if (this.consumableUseState || this.overlay) return;
+    if (this.state.selectedIds.size === 0) return;
+    if (!this.state.canDiscard()) {
+      if (this.state.discardsRemaining <= 0) {
+        this.infoText.setText('Atış hakkın kalmadı');
+      } else {
+        this.infoText.setText(`Atmak için 1–${this.state.maxSelectable} kart seç`);
+      }
+      return;
+    }
+    this.showDiscardConfirmOverlay();
+  }
+
+  private showDiscardConfirmOverlay(): void {
+    this.clearOverlay();
+    const { width, height } = this.scale;
+    const count = this.state.selectedIds.size;
+    const container = this.add.container(0, 0).setDepth(200);
+
+    const dimBg = this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.75);
+    container.add(dimBg);
+
+    const panel = this.add
+      .rectangle(width / 2, height / 2, 420, 240, THEME.panel)
+      .setStrokeStyle(3, 0x7f8c8d);
+    container.add(panel);
+
+    const title = this.add
+      .text(width / 2, height / 2 - 60, 'Kartları At', {
+        fontSize: '28px',
+        color: THEME.textGold,
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5);
+    container.add(title);
+
+    const body = this.add
+      .text(
+        width / 2,
+        height / 2 - 8,
+        count === 1
+          ? 'Seçili kartı atmak istiyor musun?'
+          : `${count} seçili kartı atmak istiyor musun?`,
+        {
+          fontSize: '18px',
+          color: THEME.textPrimary,
+          align: 'center',
+          wordWrap: { width: 360 },
+        },
+      )
+      .setOrigin(0.5);
+    container.add(body);
+
+    const confirmBtn = this.add
+      .rectangle(width / 2 - 110, height / 2 + 70, 140, 44, 0x7f8c8d)
+      .setInteractive({ useHandCursor: true });
+    const confirmLabel = this.add
+      .text(width / 2 - 110, height / 2 + 70, 'At', {
+        fontSize: '20px',
+        color: '#ffffff',
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5);
+    container.add([confirmBtn, confirmLabel]);
+
+    const cancelBtn = this.add
+      .rectangle(width / 2 + 110, height / 2 + 70, 140, 44, 0x555555)
+      .setInteractive({ useHandCursor: true });
+    const cancelLabel = this.add
+      .text(width / 2 + 110, height / 2 + 70, 'İptal', {
+        fontSize: '20px',
+        color: '#ffffff',
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5);
+    container.add([cancelBtn, cancelLabel]);
+
+    confirmBtn.on('pointerover', () => confirmBtn.setFillStyle(0x95a5a6));
+    confirmBtn.on('pointerout', () => confirmBtn.setFillStyle(0x7f8c8d));
+    cancelBtn.on('pointerover', () => cancelBtn.setFillStyle(0x666666));
+    cancelBtn.on('pointerout', () => cancelBtn.setFillStyle(0x555555));
+
+    let confirmListener: ((pointer: Phaser.Input.Pointer) => void) | undefined;
+
+    const cleanupConfirmListener = () => {
+      if (confirmListener) {
+        this.input.off('pointerdown', confirmListener);
+        confirmListener = undefined;
+      }
+    };
+
+    const confirmDiscard = () => {
+      cleanupConfirmListener();
+      this.clearOverlay();
+      this.executeDiscard();
+    };
+
+    const cancelDiscard = () => {
+      cleanupConfirmListener();
+      this.clearOverlay();
+    };
+
+    confirmListener = (pointer: Phaser.Input.Pointer) => {
+      if (pointer.rightButtonDown()) {
+        confirmDiscard();
+      }
+    };
+    this.input.on('pointerdown', confirmListener);
+
+    cancelBtn.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (pointer.leftButtonDown()) cancelDiscard();
+    });
+    confirmBtn.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (pointer.leftButtonDown()) confirmDiscard();
+    });
+
+    container.setAlpha(0);
+    tweenOrInstant(this, { targets: container, alpha: 1, duration: 200 });
+    this.overlay = container;
+  }
+
   private updateActionButtons(): void {
     const canPlay = this.state.canPlay() && !this.inputLocked;
     this.playButton.setFillStyle(canPlay ? THEME.accentGreen : 0x555555);
@@ -796,6 +1017,7 @@ export class GameScene extends Phaser.Scene {
       this.state.handLevels,
       blind,
       this.state.handsRemaining,
+      this.state.rng.float(),
     );
     const playedIds = selected.map((c) => c.id);
     const scoringIds = new Set(handResult.cards.map((c) => c.id));
@@ -855,6 +1077,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onDiscard(): void {
+    if (!this.state.canDiscard() || this.inputLocked) return;
+    this.executeDiscard();
+  }
+
+  private executeDiscard(): void {
     if (!this.state.canDiscard() || this.inputLocked) return;
 
     const discardedSprites = this.cardSprites.filter((s) =>
@@ -1018,7 +1245,9 @@ export class GameScene extends Phaser.Scene {
     const bossRule = getBossRuleText(blind);
     const isBoss = isBossBlind(blind);
     const canSkip = this.state.canSkipCurrentBlind();
+    const canContract = canOfferContract(blind);
     const skipTag = this.state.currentSkipTag;
+    const drama = getBossDramaHints(blind, this.state.jokerManager.owned);
 
     const container = this.add.container(0, 0).setDepth(90);
     this.inputLocked = true;
@@ -1027,58 +1256,77 @@ export class GameScene extends Phaser.Scene {
     container.add(dimBg);
 
     const bossTheme = getBossTheme(blind);
-    const hasPortrait = bossTheme && this.textures.exists(bossTheme.portraitKey);
+    const hasPortrait = bossTheme && bossPortraitTextureReady(this, bossTheme.portraitKey);
     const portraitSize = dim(this, 104);
 
-    const panelW = clampW(this, 460, 0.9);
-    const wrapW = panelW - dim(this, 40);
-    const panelH = dim(
-      this,
-      canSkip ? 320 : hasPortrait ? 300 : bossRule ? 240 : 200,
-    );
+    const panelW = clampW(this, 480, 0.92);
+    const panelPad = dim(this, 22);
+    const innerW = panelW - panelPad * 2;
+    const centerX = width / 2;
+    const hasActionRow = canContract || (canSkip && skipTag);
+    const dramaLineCount = drama.threats.length + drama.opportunities.length;
+
+    let contentH = dim(this, 18) + dim(this, 20) + dim(this, 36) + dim(this, 8);
+    if (bossRule) contentH += dim(this, 32);
+    contentH += dramaLineCount * dim(this, 22);
+    contentH += dim(this, 22);
+    if (canContract) {
+      contentH += dim(this, 20) + dim(this, 40) + dim(this, 58) + dim(this, 12);
+    }
+    if (hasActionRow) {
+      contentH += dim(this, 48);
+      if (canSkip && skipTag) contentH += dim(this, 58);
+    } else {
+      contentH += dim(this, 36);
+    }
+
+    const panelH = contentH + panelPad * 2;
+    const panelCenterY = height / 2;
+    const panelTop = panelCenterY - panelH / 2;
     const panelStroke = bossTheme?.panelStroke ?? (isBoss ? THEME.accentPink : THEME.accent);
     const panel = this.add
-      .rectangle(width / 2, height / 2, panelW, panelH, THEME.panel)
+      .rectangle(centerX, panelCenterY, panelW, panelH, THEME.panel)
       .setStrokeStyle(3, panelStroke);
     container.add(panel);
 
-    const topOffset = dim(this, canSkip ? 90 : hasPortrait ? 100 : bossRule ? 70 : 50);
-    const centerY = height / 2;
-
     if (hasPortrait && bossTheme) {
+      const portraitY = panelTop - dim(this, 10) - portraitSize / 2;
       const portrait = this.add
-        .image(width / 2, centerY - topOffset - dim(this, 8), bossTheme.portraitKey)
+        .sprite(centerX, portraitY, bossTheme.portraitKey, 0)
         .setDisplaySize(portraitSize, portraitSize);
+      playBossPortraitAnim(portrait, bossTheme.portraitKey);
       container.add(portrait);
 
       const tagline = this.add
-        .text(width / 2, centerY - topOffset + dim(this, 42), bossTheme.tagline, {
+        .text(centerX, portraitY + portraitSize / 2 + dim(this, 10), bossTheme.tagline, {
           fontSize: fs(this, 12),
           color: '#aaaaaa',
           fontStyle: 'italic',
         })
-        .setOrigin(0.5);
+        .setOrigin(0.5, 0);
       container.add(tagline);
     }
 
-    const contentTop = centerY - topOffset + (hasPortrait ? dim(this, 58) : 0);
+    let layoutY = panelTop + panelPad;
 
     const anteLabel = this.add
-      .text(width / 2, contentTop, am.getProgressLabel(), {
+      .text(centerX, layoutY, am.getProgressLabel(), {
         fontSize: fs(this, 16),
         color: THEME.textGreen,
         fontStyle: 'bold',
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5, 0);
     container.add(anteLabel);
+    layoutY += dim(this, 18);
 
     const title = this.add
-      .text(width / 2, contentTop + dim(this, 30), `Blind ${am.globalBlindNumber}/${am.totalBlinds}`, {
+      .text(centerX, layoutY, `Blind ${am.globalBlindNumber}/${am.totalBlinds}`, {
         fontSize: fs(this, 14),
         color: THEME.textMuted,
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5, 0);
     container.add(title);
+    layoutY += dim(this, 20);
 
     const nameColor = bossTheme
       ? hexColor(bossTheme.hudAccent)
@@ -1086,34 +1334,71 @@ export class GameScene extends Phaser.Scene {
         ? THEME.textPink
         : THEME.textGold;
     const nameText = this.add
-      .text(width / 2, contentTop + dim(this, 58), blind.name, {
+      .text(centerX, layoutY, blind.name, {
         fontSize: fs(this, 32),
         color: nameColor,
         fontStyle: 'bold',
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5, 0);
     container.add(nameText);
+    layoutY += dim(this, 36);
 
     if (bossRule) {
       const ruleText = this.add
-        .text(width / 2, contentTop + dim(this, 98), bossRule, {
+        .text(centerX, layoutY, bossRule, {
           fontSize: fs(this, 15),
           color: '#ff8c8c',
           align: 'center',
-          wordWrap: { width: wrapW },
+          wordWrap: { width: innerW },
         })
-        .setOrigin(0.5);
+        .setOrigin(0.5, 0);
       container.add(ruleText);
+      layoutY += dim(this, 32);
     }
 
-    const targetY = contentTop + dim(this, bossRule ? 132 : 102);
+    for (const threat of drama.threats) {
+      const t = this.add
+        .text(centerX, layoutY, `⚠ ${threat}`, {
+          fontSize: fs(this, 12),
+          color: '#ff8c8c',
+          align: 'center',
+          wordWrap: { width: innerW },
+        })
+        .setOrigin(0.5, 0);
+      container.add(t);
+      layoutY += dim(this, 22);
+    }
+    for (const opp of drama.opportunities) {
+      const o = this.add
+        .text(centerX, layoutY, `✦ ${opp}`, {
+          fontSize: fs(this, 12),
+          color: THEME.textGreen,
+          align: 'center',
+          wordWrap: { width: innerW },
+        })
+        .setOrigin(0.5, 0);
+      container.add(o);
+      layoutY += dim(this, 22);
+    }
+
+    layoutY += dim(this, 8);
     const targetHint = this.add
-      .text(width / 2, targetY, `Hedef skor: ${blind.targetScore}`, {
-        fontSize: '15px',
-        color: THEME.textMuted,
-      })
-      .setOrigin(0.5);
+      .text(
+        centerX,
+        layoutY,
+        canContract
+          ? `Hedef skor: ${blind.targetScore} (sözleşme ile değişir)`
+          : `Hedef skor: ${this.state.getEffectiveTargetScore()}`,
+        {
+          fontSize: fs(this, 15),
+          color: THEME.textMuted,
+          align: 'center',
+          wordWrap: { width: innerW },
+        },
+      )
+      .setOrigin(0.5, 0);
     container.add(targetHint);
+    layoutY += dim(this, 22);
 
     container.setAlpha(0);
     tweenOrInstant(this, { targets: container, alpha: 1, duration: 250 });
@@ -1136,72 +1421,192 @@ export class GameScene extends Phaser.Scene {
       this.updateActionButtons();
     };
 
-    if (canSkip && skipTag) {
-      const btnY = height / 2 + 90;
-      const playBtn = this.add
-        .rectangle(width / 2 - 120, btnY, 180, 48, THEME.accentGreen)
-        .setInteractive({ useHandCursor: true });
-      const playLabel = this.add
-        .text(width / 2 - 120, btnY, 'Oyna', {
-          fontSize: '20px',
-          color: '#1a1a2e',
-          fontStyle: 'bold',
-        })
-        .setOrigin(0.5);
-      container.add([playBtn, playLabel]);
+    const pickContract = (choice: ContractChoice) => {
+      const msg = this.state.applyContract(choice);
+      this.infoText.setText(msg);
+      this.updateHud();
+      dismiss(finishIntro);
+    };
 
-      const skipBtn = this.add
-        .rectangle(width / 2 + 120, btnY, 180, 48, 0x6a4c93)
-        .setInteractive({ useHandCursor: true });
-      const skipLabel = this.add
-        .text(width / 2 + 120, btnY, `Atla\n(Tag: ${skipTag.shortLabel})`, {
-          fontSize: '14px',
-          color: '#ffffff',
-          fontStyle: 'bold',
-          align: 'center',
-        })
-        .setOrigin(0.5);
-      container.add([skipBtn, skipLabel]);
+    if (canContract || (canSkip && skipTag)) {
+      const btnW = dim(this, 148);
+      const btnHContract = dim(this, 40);
+      const btnHAction = dim(this, 48);
+      const colGap = dim(this, 16);
+      const leftX = centerX - (btnW + colGap) / 2;
+      const rightX = centerX + (btnW + colGap) / 2;
+      const hintW = btnW - dim(this, 4);
 
-      const tagHint = this.add
-        .text(width / 2, btnY + 48, skipTag.description, {
-          fontSize: '12px',
-          color: THEME.textMuted,
-          align: 'center',
-        })
-        .setOrigin(0.5);
-      container.add(tagHint);
+      const addButton = (
+        x: number,
+        y: number,
+        w: number,
+        h: number,
+        fill: number,
+        label: string,
+        labelOpts: Phaser.Types.GameObjects.Text.TextStyle,
+        onClick: () => void,
+        hoverFill?: number,
+      ) => {
+        const btn = this.add
+          .rectangle(x, y, w, h, fill)
+          .setInteractive({ useHandCursor: true });
+        const text = this.add
+          .text(x, y, label, {
+            fontSize: labelOpts.fontSize ?? '16px',
+            color: labelOpts.color ?? '#ffffff',
+            fontStyle: labelOpts.fontStyle ?? 'bold',
+            align: 'center',
+          })
+          .setOrigin(0.5);
+        container.add([btn, text]);
+        if (hoverFill !== undefined) {
+          btn.on('pointerover', () => btn.setFillStyle(hoverFill));
+          btn.on('pointerout', () => btn.setFillStyle(fill));
+        }
+        btn.on('pointerdown', onClick);
+        return btn;
+      };
 
-      playBtn.on('pointerover', () => playBtn.setFillStyle(0x6ee7b7));
-      playBtn.on('pointerout', () => playBtn.setFillStyle(THEME.accentGreen));
-      playBtn.on('pointerdown', () => dismiss(finishIntro));
+      if (canContract) {
+        const contractLabel = this.add
+          .text(centerX, layoutY, 'Sözleşme seç', {
+            fontSize: fs(this, 12),
+            color: THEME.textMuted,
+          })
+          .setOrigin(0.5, 0);
+        container.add(contractLabel);
+        layoutY += dim(this, 22);
 
-      skipBtn.on('pointerover', () => skipBtn.setFillStyle(0x8b6bb8));
-      skipBtn.on('pointerout', () => skipBtn.setFillStyle(0x6a4c93));
-      skipBtn.on('pointerdown', () => {
-        const result = this.state.skipCurrentBlind();
-        dismiss(() => {
-          if (!result.success) {
-            this.infoText.setText(result.message);
-            finishIntro();
-            return;
-          }
-          if (result.runComplete) {
-            clearRunSave();
-            this.scene.start('GameOverScene', this.buildGameOverData(true));
-            return;
-          }
-          this.updateHud();
-          this.previousHandIds = this.state.hand.map((c) => c.id);
-          this.renderHand(false);
-          this.updateHandPreview();
-          this.infoText.setText(result.message);
-          this.time.delayedCall(900, () => this.showBlindStartOverlay());
-        });
-      });
+        const contractBtnY = layoutY + btnHContract / 2;
+        addButton(
+          leftX,
+          contractBtnY,
+          btnW,
+          btnHContract,
+          0x2d6a4f,
+          'Güvenli',
+          { fontSize: '14px', color: '#fff' },
+          () => pickContract('safe'),
+          0x3d8a6f,
+        );
+        addButton(
+          rightX,
+          contractBtnY,
+          btnW,
+          btnHContract,
+          0x9d0208,
+          'Riskli',
+          { fontSize: '14px', color: '#fff' },
+          () => pickContract('risky'),
+          0xb52a2a,
+        );
+        layoutY += btnHContract + dim(this, 10);
+
+        const safeHint = this.add
+          .text(leftX, layoutY, getContractPreview('safe', blind), {
+            fontSize: fs(this, 11),
+            color: '#8fd4b0',
+            align: 'center',
+            wordWrap: { width: hintW },
+            lineSpacing: dim(this, 2),
+          })
+          .setOrigin(0.5, 0);
+        container.add(safeHint);
+
+        const riskyHint = this.add
+          .text(rightX, layoutY, getContractPreview('risky', blind), {
+            fontSize: fs(this, 11),
+            color: '#ffb4b4',
+            align: 'center',
+            wordWrap: { width: hintW },
+            lineSpacing: dim(this, 2),
+          })
+          .setOrigin(0.5, 0);
+        container.add(riskyHint);
+        layoutY += dim(this, 52);
+      }
+
+      layoutY += dim(this, 10);
+      const actionBtnY = layoutY + btnHAction / 2;
+
+      const twoCol = canSkip && !!skipTag;
+      const playX = twoCol ? leftX : centerX;
+      const playW = twoCol ? btnW : dim(this, 200);
+
+      addButton(
+        playX,
+        actionBtnY,
+        playW,
+        btnHAction,
+        THEME.accentGreen,
+        'Oyna',
+        { fontSize: '20px', color: '#1a1a2e' },
+        () => dismiss(finishIntro),
+        0x6ee7b7,
+      );
+
+      if (canSkip && skipTag) {
+        addButton(
+          rightX,
+          actionBtnY,
+          btnW,
+          btnHAction,
+          0x6a4c93,
+          'Atla',
+          { fontSize: '18px', color: '#ffffff' },
+          () => {
+            const result = this.state.skipCurrentBlind();
+            dismiss(() => {
+              if (!result.success) {
+                this.infoText.setText(result.message);
+                finishIntro();
+                return;
+              }
+              if (result.runComplete) {
+                clearRunSave();
+                this.scene.start('GameOverScene', this.buildGameOverData(true));
+                return;
+              }
+              BGM.setRunFromState(this.state);
+              this.updateHud();
+              this.previousHandIds = this.state.hand.map((c) => c.id);
+              this.renderHand(false);
+              this.updateHandPreview();
+              this.infoText.setText(result.message);
+              this.time.delayedCall(900, () => this.showBlindStartOverlay());
+            });
+          },
+          0x8b6bb8,
+        );
+
+        layoutY += btnHAction + dim(this, 10);
+
+        const playHint = this.add
+          .text(playX, layoutY, getPlayBlindPreview(blind), {
+            fontSize: fs(this, 11),
+            color: '#8fd4b0',
+            align: 'center',
+            wordWrap: { width: hintW },
+            lineSpacing: dim(this, 2),
+          })
+          .setOrigin(0.5, 0);
+        container.add(playHint);
+
+        const skipHint = this.add
+          .text(rightX, layoutY, getSkipBlindPreview(blind, skipTag), {
+            fontSize: fs(this, 11),
+            color: '#c4b5fd',
+            align: 'center',
+            wordWrap: { width: hintW },
+            lineSpacing: dim(this, 2),
+          })
+          .setOrigin(0.5, 0);
+        container.add(skipHint);
+      }
     } else {
       const hint = this.add
-        .text(width / 2, targetY + 40, 'Devam etmek için tıkla', {
+        .text(centerX, layoutY + dim(this, 12), 'Devam etmek için tıkla', {
           fontSize: '14px',
           color: THEME.textMuted,
         })
@@ -1557,6 +1962,9 @@ export class GameScene extends Phaser.Scene {
           this.state.runUpgradeFlags,
           this.state.rng,
           this.state.difficulty,
+          3,
+          this.state.axes,
+          this.state.hunterShopTax,
         );
         saveRunInShop(this.state, shop);
         this.scene.start('ShopScene', { state: this.state, shop });

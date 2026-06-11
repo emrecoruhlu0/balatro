@@ -11,8 +11,18 @@ Vitest ile `src/core/` altındaki framework-bağımsız birim testleri çalış�
 | Dosya | Kapsam |
 |-------|--------|
 | `handEvaluator.test.ts` | Çift, floş ve el tipi tespiti |
+| `handEvaluator.stone.test.ts` | Taş kart el değerlendirmesi |
 | `scoring.test.ts` | chips × mult × xMult pipeline, joker fazları |
 | `handLevels.test.ts` | Seviye yükseltme formülü |
+| `shop.test.ts` | Mağaza joker teklifleri (lanet slotu dahil) |
+| `difficultyAxes.test.ts` | Zorluk eksenleri ve board key |
+| `bossDrama.test.ts` | Boss–joker dramaturji ipuçları |
+
+API (sunucu):
+
+```bash
+cd server && node --test src/nameBlacklist.test.js
+```
 
 Derleme doğrulaması:
 
@@ -26,6 +36,9 @@ npm run build
 
 ### Menü ve meta
 - [ ] Yeni Koşu: zorluk, seed, Rastgele seed
+- [ ] Oyun modu: Standart / Boss Avcılığı
+- [ ] Özel eksenler: Skor / Ekonomi / Boss (0–2)
+- [ ] Skor Tablosu: API çalışırken top 50 listesi
 - [ ] Devam Et: kayıt varken doğru sahneye dönüş
 - [ ] Ayarlar: ses, animasyon hızı
 - [ ] Başarımlar: kilitli/açık liste
@@ -43,15 +56,21 @@ npm run build
 - [ ] Zafer ekranı
 
 ### Mağaza
-- [ ] Joker satışı, reroll, faiz
+- [ ] Joker satışı, reroll, faiz (Zor/ekonomi 2 → faiz tavanı $2)
+- [ ] Lanet joker slotu (LANET etiketi, ucuz fiyat)
 - [ ] Consumable satın al / kullan
 - [ ] Deste yükseltmesi
 
 ### UI ve içerik
 - [ ] El önizlemesi ve joker tooltip
 - [ ] xMult breakdown; yeni boss'lar; blind skip + tag
+- [ ] Ante sözleşmesi: Güvenli / Riskli (küçük & büyük blind)
+- [ ] Boss dramaturjisi: intro'da tehdit/fırsat satırları
+- [ ] Taş kart: TAŞ görünümü, +50 chip, ele katılmaz
+- [ ] Boss avcılığı: boss sonrası kalıcı debuff
 - [ ] Seed determinizmi; zorluk modları
 - [ ] Başarım toast ve koşu sonu rozetleri
+- [ ] Zaferde 3 harfli skor gönderimi; blacklist reddi
 
 ### Kayıt ve polish
 - [ ] F5 sonrası Devam Et ile state geri geliyor
@@ -66,3 +85,9 @@ npm run build
 ### Docker (Adım 22)
 - [ ] `docker build -t balatro .` başarılı
 - [ ] `docker run -p 8080:80 balatro` → http://localhost:8080 oynanabilir
+- [ ] `docker compose up --build` → oyun + SQLite API (`/api/leaderboard`)
+
+### Skor API (geliştirme)
+- [ ] `cd server && npm run dev` (port 3001)
+- [ ] `npm run dev` ile Vite proxy `/api` → API
+- [ ] POST `/api/scores` rate limit ve blacklist doğrulaması

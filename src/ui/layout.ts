@@ -76,6 +76,7 @@ export interface GameLayout {
   runScoreBgW: number;
   runScoreBgH: number;
   runScoreY: number;
+  runScoreTotalY: number;
   jokerSlotW: number;
   jokerSlotH: number;
   jokerSlotGap: number;
@@ -105,15 +106,26 @@ export function computeGameLayout(scene: Phaser.Scene, handCount: number, _maxJo
 
   const hudBarH = dim(scene, 108);
   const hudBarY = dim(scene, 60);
+  const hudBottom = hudBarY + hudBarH / 2;
+  const sectionGap = dim(scene, 10);
   const jokerSlotW = dim(scene, 72);
   const jokerSlotH = dim(scene, 56);
   const jokerSlotGap = dim(scene, 6);
   const consumableSlotW = dim(scene, 64);
   const consumableSlotH = dim(scene, 56);
 
-  // Push hand area down on short screens
-  const topBlock = dim(scene, 168);
+  const jokerRowY = hudBottom + sectionGap + jokerSlotH / 2;
+  const afterJokers = jokerRowY + jokerSlotH / 2 + sectionGap;
+  const consumableLabelY = afterJokers + dim(scene, 8);
+  const consumableRowY = consumableLabelY + dim(scene, 12) + consumableSlotH / 2;
+  const infoY = consumableRowY + consumableSlotH / 2 + sectionGap + dim(scene, 8);
+  const infoLineH = dim(scene, 20);
+  const previewPanelH = dim(scene, 130);
+  const previewGap = dim(scene, 12);
+  const previewY = infoY + infoLineH + previewGap + previewPanelH / 2;
+
   const bottomBlock = dim(scene, 80);
+  const topBlock = previewY + previewPanelH / 2 + dim(scene, 16);
   const handY = Math.min(
     height * 0.55,
     height - bottomBlock - cardMetrics.height / 2,
@@ -126,20 +138,21 @@ export function computeGameLayout(scene: Phaser.Scene, handCount: number, _maxJo
     hudBarW: width - dim(scene, 24),
     hudBarH,
     hudBarY,
-    runScoreBgW: dim(scene, 160),
-    runScoreBgH: dim(scene, 44),
-    runScoreY: dim(scene, 48),
+    runScoreBgW: dim(scene, 176),
+    runScoreBgH: dim(scene, 58),
+    runScoreY: dim(scene, 42),
+    runScoreTotalY: dim(scene, 58),
     jokerSlotW,
     jokerSlotH,
     jokerSlotGap,
-    jokerRowY: dim(scene, 108),
+    jokerRowY,
     consumableSlotW,
     consumableSlotH,
     consumableSlotGap: dim(scene, 6),
-    consumableLabelY: dim(scene, 132),
-    consumableRowY: dim(scene, 152),
-    infoY: dim(scene, 168),
-    previewY: Math.min(dim(scene, 228), handYClamped - cardMetrics.height / 2 - dim(scene, 52)),
+    consumableLabelY,
+    consumableRowY,
+    infoY,
+    previewY,
     previewPanelW: clampW(scene, 320, 0.88),
     handY: handYClamped,
     btnY: height - dim(scene, 60),
@@ -181,27 +194,59 @@ export interface ShopLayout {
   fontBtn: string;
 }
 
+const SHOP_OFFER_COUNT = 6;
+
 export function computeShopLayout(scene: Phaser.Scene): ShopLayout {
   const width = scene.scale.width;
   const height = scene.scale.height;
   const h = (pct: number) => Math.round(height * pct);
-  const offerCardH = Phaser.Math.Clamp(dim(scene, 178), dim(scene, 140), Math.floor(height * 0.3));
-  const offersStartY = h(0.33);
   const footerBtnY = dim(scene, 36);
+  const footerBtnH = dim(scene, 44);
+  const footerReserve = footerBtnY + footerBtnH + dim(scene, 32);
+  const consumableSlotH = dim(scene, 56);
+
+  const titleY = h(0.034);
+  const moneyY = h(0.078);
+  const ownedJokersLabelY = h(0.106);
+  const ownedJokersY = h(0.144);
+  const sellHintY = h(0.194);
+  const consumablesLabelY = h(0.216);
+  const consumablesY = h(0.247);
+  const minOffersStartY = consumablesY + consumableSlotH / 2 + dim(scene, 12) + dim(scene, 18);
+
+  const offersPerRow = width < dim(scene, 700) ? 2 : 3;
+  const offerRowGap = dim(scene, 12);
+  const offerRows = Math.ceil(SHOP_OFFER_COUNT / offersPerRow);
+  const offersBottom = height - footerReserve;
+  const offersLabelY = Math.max(minOffersStartY - dim(scene, 20), h(0.275));
+  let offersStartY = offersLabelY + dim(scene, 20);
+  const availableH = offersBottom - offersStartY;
+  const rowOverhead = (offerRows - 1) * offerRowGap;
+  const fitCardH = Math.floor((availableH - rowOverhead) / offerRows);
+  const preferredCardH = dim(scene, 136);
+  const offerCardH = Phaser.Math.Clamp(
+    Math.min(preferredCardH, fitCardH),
+    dim(scene, 118),
+    dim(scene, 160),
+  );
+  const totalGridH = offerRows * offerCardH + rowOverhead;
+  if (offersStartY + totalGridH > offersBottom) {
+    offersStartY = Math.max(minOffersStartY, offersBottom - totalGridH);
+  }
 
   return {
-    titleY: h(0.034),
-    moneyY: h(0.078),
-    ownedJokersLabelY: h(0.106),
-    ownedJokersY: h(0.144),
-    sellHintY: h(0.194),
-    consumablesLabelY: h(0.216),
-    consumablesY: h(0.247),
-    offersLabelY: h(0.3),
+    titleY,
+    moneyY,
+    ownedJokersLabelY,
+    ownedJokersY,
+    sellHintY,
+    consumablesLabelY,
+    consumablesY,
+    offersLabelY,
     offersStartY,
-    offersPerRow: width < dim(scene, 700) ? 2 : 3,
+    offersPerRow,
     offerGap: dim(scene, 14),
-    offerRowGap: dim(scene, 12),
+    offerRowGap,
     offerCardH,
     offerCardMinW: dim(scene, 160),
     offerCardMaxW: dim(scene, 240),

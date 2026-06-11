@@ -29,6 +29,8 @@ export interface ScoreContext {
   handsRemaining: number;
   ownedJokerCount: number;
   contributions: JokerContribution[];
+  /** 0–1 roll for cursed gamble jokers (seeded per el). */
+  scoreRoll?: number;
 }
 
 type JokerEffect =
@@ -48,14 +50,20 @@ type JokerEffect =
   | { type: 'xmult_last_hand'; value: number }
   | { type: 'neighbor_copy'; ratio: number }
   | { type: 'blind_bonus_hands'; value: number }
-  | { type: 'blind_bonus_discards'; value: number };
+  | { type: 'blind_bonus_discards'; value: number }
+  | { type: 'non_first_hand_mult'; value: number }
+  | { type: 'cursed_coin_chips'; win: number; lose: number }
+  | { type: 'cursed_coin_mult'; win: number; lose: number }
+  | { type: 'cursed_coin_xmult'; win: number; loseMult: number };
 
 export interface JokerDefinition {
   id: string;
   name: string;
   description: string;
   price: number;
+  cursed?: boolean;
   effect: JokerEffect;
+  cursePenalty?: JokerEffect;
   apply: (ctx: ScoreContext) => ScoreContext;
 }
 
@@ -64,7 +72,9 @@ interface JokerJsonEntry {
   name: string;
   description: string;
   price: number;
+  cursed?: boolean;
   effect: JokerEffect;
+  cursePenalty?: JokerEffect;
 }
 
 function isPassiveBlindBonus(effect: JokerEffect): boolean {
@@ -83,7 +93,7 @@ function isNeighborEffect(effect: JokerEffect): boolean {
   return effect.type === 'neighbor_copy';
 }
 
-function buildApply(effect: JokerEffect): (ctx: ScoreContext) => ScoreContext {
+function buildSingleApply(effect: JokerEffect): (ctx: ScoreContext) => ScoreContext {
   switch (effect.type) {
     case 'flat_chips':
       return (ctx) => ({ ...ctx, chips: ctx.chips + effect.value });
@@ -152,6 +162,33 @@ function buildApply(effect: JokerEffect): (ctx: ScoreContext) => ScoreContext {
         ctx.handsRemaining <= 1
           ? { ...ctx, xMult: ctx.xMult * effect.value }
           : ctx;
+    case 'non_first_hand_mult':
+      return (ctx) =>
+        ctx.handsPlayedThisBlind > 0
+          ? { ...ctx, mult: ctx.mult + effect.value }
+          : ctx;
+    case 'cursed_coin_chips': {
+      return (ctx) => {
+        const roll = ctx.scoreRoll ?? 0.5;
+        const delta = roll < 0.5 ? effect.win : -effect.lose;
+        return { ...ctx, chips: ctx.chips + delta };
+      };
+    }
+    case 'cursed_coin_mult': {
+      return (ctx) => {
+        const roll = ctx.scoreRoll ?? 0.5;
+        const delta = roll < 0.5 ? effect.win : -effect.lose;
+        return { ...ctx, mult: ctx.mult + delta };
+      };
+    }
+    case 'cursed_coin_xmult': {
+      return (ctx) => {
+        const roll = ctx.scoreRoll ?? 0.5;
+        return roll < 0.5
+          ? { ...ctx, xMult: ctx.xMult * effect.win }
+          : { ...ctx, mult: ctx.mult - effect.loseMult };
+      };
+    }
     case 'neighbor_copy':
     case 'blind_bonus_hands':
     case 'blind_bonus_discards':
@@ -161,14 +198,22 @@ function buildApply(effect: JokerEffect): (ctx: ScoreContext) => ScoreContext {
   }
 }
 
+function buildApply(effect: JokerEffect, cursePenalty?: JokerEffect): (ctx: ScoreContext) => ScoreContext {
+  const primary = buildSingleApply(effect);
+  const penalty = cursePenalty ? buildSingleApply(cursePenalty) : (ctx: ScoreContext) => ctx;
+  return (ctx) => penalty(primary(ctx));
+}
+
 function loadJokerDefinitions(): JokerDefinition[] {
   return (jokersData as JokerJsonEntry[]).map((entry) => ({
     id: entry.id,
     name: entry.name,
     description: entry.description,
     price: entry.price,
+    cursed: entry.cursed,
     effect: entry.effect,
-    apply: buildApply(entry.effect),
+    cursePenalty: entry.cursePenalty,
+    apply: buildApply(entry.effect, entry.cursePenalty),
   }));
 }
 
@@ -189,9 +234,11 @@ export function getBlindBonuses(jokerManager: JokerManager): BlindBonuses {
   let extraDiscards = 0;
 
   for (const joker of jokerManager.owned) {
-    const { effect } = joker;
-    if (effect.type === 'blind_bonus_hands') extraHands += effect.value;
-    if (effect.type === 'blind_bonus_discards') extraDiscards += effect.value;
+    for (const effect of [joker.effect, joker.cursePenalty]) {
+      if (!effect) continue;
+      if (effect.type === 'blind_bonus_hands') extraHands += effect.value;
+      if (effect.type === 'blind_bonus_discards') extraDiscards += effect.value;
+    }
   }
 
   return { extraHands, extraDiscards };

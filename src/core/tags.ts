@@ -1,3 +1,4 @@
+import type { BlindDefinition } from './blinds';
 import { CONSUMABLE_CATALOG } from './consumables';
 import { getHandTypeName, HAND_TYPES } from './handLevels';
 import { JOKER_CATALOG, type JokerDefinition } from './jokers';
@@ -73,6 +74,29 @@ function pickRandomConsumable(ownedIds: Set<string>, rng: RunRng): string | unde
 
 function pickRandomHandType(rng: RunRng): (typeof HAND_TYPES)[number] {
   return rng.pick(HAND_TYPES);
+}
+
+export function applyRiskyContractReward(state: GameState): string {
+  if (state.rng.float() < 0.5) {
+    const bonus = 8;
+    state.money += bonus;
+    state.stats.moneyEarned += bonus;
+    return `Riskli sözleşme: +$${bonus}`;
+  }
+  const handType = pickRandomHandType(state.rng);
+  state.upgradeHandLevel(handType);
+  state.upgradeHandLevel(handType);
+  return `Riskli sözleşme: ${getHandTypeName(handType)} +2 seviye`;
+}
+
+/** Blind intro — under the Oyna button when skip is available. */
+export function getPlayBlindPreview(blind: BlindDefinition): string {
+  return `Hedefe ulaş\nÖdül: $${blind.rewardMoney}\nSonra mağaza açılır`;
+}
+
+/** Blind intro — under the Atla button; states trade-off clearly. */
+export function getSkipBlindPreview(blind: BlindDefinition, tag: TagDefinition): string {
+  return `Hemen: ${tag.description}\nKayıp: $${blind.rewardMoney} blind ödülü\nMağaza turu atlanır`;
 }
 
 export function applyTagReward(tag: TagDefinition, state: GameState): string {

@@ -6,6 +6,8 @@ import {
   saveSettings,
   type AnimationSpeed,
 } from '../core/settings';
+import { BGM } from '../ui/bgm';
+import { createSoundToggleButton } from '../ui/SoundToggleButton';
 import { THEME } from '../ui/theme';
 
 export class SettingsScene extends Phaser.Scene {
@@ -41,14 +43,22 @@ export class SettingsScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    this.createSoundToggle(width, 160);
+    let refreshCornerSound = (): void => undefined;
+    const refreshSoundPanel = this.createSoundToggle(width, 160, () => refreshCornerSound());
     this.createAnimationSelector(width, 250);
     this.createButton(width / 2, height - 52, 'Ana Menü', THEME.accentPink, () => {
       this.persistAndExit();
     });
+    const cornerSound = createSoundToggleButton(this, {
+      onChange: (enabled) => {
+        this.soundEnabled = enabled;
+        refreshSoundPanel();
+      },
+    });
+    refreshCornerSound = () => cornerSound.refresh();
   }
 
-  private createSoundToggle(width: number, y: number): void {
+  private createSoundToggle(width: number, y: number, onCornerSync?: () => void): () => void {
     this.add
       .text(width / 2, y - 28, 'Ses', {
         fontSize: '18px',
@@ -79,9 +89,12 @@ export class SettingsScene extends Phaser.Scene {
       this.soundEnabled = !this.soundEnabled;
       refresh();
       saveSettings({ soundEnabled: this.soundEnabled });
+      BGM.syncEnabled();
+      onCornerSync?.();
     });
 
     refresh();
+    return refresh;
   }
 
   private createAnimationSelector(width: number, y: number): void {
